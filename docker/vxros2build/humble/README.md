@@ -68,7 +68,7 @@ sudo docker run -it --rm -v $INSTALL_DIR:/opt/windriver \
 
 ## Use Case A: Using a Docker volume
 
-This use cases assumes you have a VxWorks 7 installation located on a a Docker volume.
+This use case assumes you have a VxWorks 7 installation located on a Docker volume.
 
 For a volume named vxinstall with a script named vxexample.sh, use the following command:
 ```
@@ -117,7 +117,7 @@ sudo docker run --rm -v $HOME/windriver:$HOME/windriver \
 ## Use Case C: Skip Docker entirely
 
 The vxexample.sh script runs both inside and outside the Docker container image.
-This makes it easy to accomodate different workflows and eliminates any dependency on
+This makes it easy to accommodate different workflows and eliminates any dependency on
 Docker.
 
 If you want to change the default installation directory you may change it using
