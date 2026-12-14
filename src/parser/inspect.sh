@@ -19,13 +19,7 @@ usage() {
 	echo "Usage: $(basename "$0") [option] FILE" >&2
 }
 
-<<<<<<< HEAD
 default_resultfile="$(realpath "${VERA_WORKSPACE:-$(dirname "$0")/../..}/out/os")"
-=======
-# echo "$0"
-
-default_resultfile="$(realpath "$(dirname "$0")/../../out/os")"
->>>>>>> f1af03a3f197587677c73b77acc4ade946034160
 resultfile="$default_resultfile"
 result=
 result_cbt=
