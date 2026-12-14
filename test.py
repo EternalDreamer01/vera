@@ -20,6 +20,7 @@
 import unittest
 from src.utils import *
 from src.version import *
+from src.challenge import slice_pkg
 # from main import process_line
 
 

@@ -322,5 +322,5 @@ else
 # echo "CVE Prefix: $cve_prefix"
 
 	# echo "$args"
-	jq "$path" $args "$(realpath "$(dirname "$0")/../../cvelistV5/cves/$year/${cve_prefix}xxx/CVE-$year-$num.json")"
+	jq "$path" $args "$(realpath "${CVELIST_DIRECTORY:-${VERA_WORKSPACE:-$(dirname "$0")/../..}/cvelistV5}/cves/$year/${cve_prefix}xxx/CVE-$year-$num.json")"
 fi

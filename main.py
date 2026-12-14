@@ -20,11 +20,35 @@ import argcomplete
 import traceback
 from dask import compute
 import json
+import subprocess
+import sys
+import sysconfig
+from pathlib import Path
 
 from src import *
 
 
+SHELL_COMMANDS = ("analyse", "scan", "run", "parse", "import-image")
+
+
 def main():
+	if len(sys.argv) > 1 and sys.argv[1] in SHELL_COMMANDS:
+		script_name = f"{sys.argv[1]}.sh"
+		script = Path(__file__).resolve().parent / script_name
+		if not script.is_file():
+			script = Path(sysconfig.get_path("data")) / "share" / "vera" / script_name
+		if not script.is_file():
+			print(f"Error: script not found: {script}", file=sys.stderr)
+			return 1
+		try:
+			return subprocess.run(
+				["bash", str(script), *sys.argv[2:]],
+				env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
+			).returncode
+		except OSError as error:
+			print(f"Error running {script_name}: {error}", file=sys.stderr)
+			return 1
+
 	CVE_YEARS = get_cve_years(f"{CVELIST_DIRECTORY}/cves")
 	if len(CVE_YEARS) == 0:
 		from datetime import datetime
@@ -65,7 +89,9 @@ def main():
 
 	parser = argparse.ArgumentParser(
 		usage=argparse.SUPPRESS,
-		description="\x1b[4mUsage:\x1b[0m \x1b[36m%(prog)s\x1b[0m [OPTIONS] [ --pkg | --docker ] SOURCE...\n\nCheck vulnerabilities within a list of package=version",
+		description="\x1b[4mUsage:\x1b[0m \x1b[36m%(prog)s\x1b[0m [OPTIONS] [ --pkg | --docker ] SOURCE...\n"
+			"       %(prog)s {analyse,scan,run,parse,import-image} [ARGS...]\n\n"
+			"Check vulnerabilities within a list of package=version",
 		formatter_class=argparse.RawTextHelpFormatter,
 		add_help=False
 	)
@@ -317,4 +343,4 @@ only: Use local database only (MITRE)"""
 		return 1
 
 if __name__ == "__main__":
-	main()
+	sys.exit(main())

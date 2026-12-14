@@ -29,8 +29,9 @@ Powered by :
 ## Install
 
 ```sh
-git clone --depth 1 --recurse-submodules -j8 https://github.com/EternalDreamer01/cve-checker.git
-pip install -r requirements.txt
+git clone --depth 1 --recurse-submodules -j8 https://github.com/EternalDreamer01/vera.git
+cd vera
+python -m pip install .
 
 # Install Grype
 curl -sSfL https://get.anchore.io/grype | sudo sh -s -- -b /usr/local/bin
@@ -46,6 +47,35 @@ echo "source $PWD/src/autocompletion.sh" >> ~/.bashrc
 ## ZSH
 echo "source $PWD/src/autocompletion.sh" >> ~/.zshrc
 ```
+
+This installs the `vera` command and includes the Bash utilities under
+`share/vera` in the active Python environment. Run the tools from the project
+working directory so the local CVE database and generated output use that
+directory. The distribution omits the bundled PoCs and the automated
+privilege-escalation helper.
+
+The Bash scripts are also available as `vera analyse`, `vera scan`, `vera run`,
+`vera parse`, and `vera import-image`; arguments after the command are passed
+directly to the corresponding script. For example:
+
+```sh
+vera parse help
+vera scan grype ubuntu:22.04
+vera import-image image.vmdk image-name
+```
+
+`vera run` starts privileged Docker containers and mounts the checkout's
+`exploit/` directory; when installed, run it from a working directory
+containing that directory. The PoCs themselves are not included in the wheel.
+
+## Tests
+
+Run the unittest suite from the project root:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
 <!-- # Update and format CVEs (required)
 ./main.py --update
 # OR
@@ -138,7 +168,7 @@ Show one CVE information:
 ./parse.sh cve CVE-2022-35737 .containers # MITRE format JSON path
 
 ./parse.sh cve CVE-2022-35737 description # Description
-./parse.sh cve CVE-2022-35737 score       # Scores CVSS, EPSS
+./parse.sh cve CVE-2022-35737 score       # Scores CVSS, EPSS, CISA KEV
 ./parse.sh cve CVE-2022-35737 exploit     # Search online exploits or PoC
 
 

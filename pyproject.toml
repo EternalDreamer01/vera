@@ -1,0 +1,99 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vera-cve-tools"
+version = "0.1.0"
+authors = [{ name = "Dimitri Simon" }]
+license = { file = "LICENSE" }
+description = "CVE scanning, analysis and prioritization"
+readme = "readme.md"
+requires-python = ">=3.9"
+dependencies = [
+    "requests",
+    "GitPython",
+    "tqdm",
+    "python-benedict[all]",
+    "python-dotenv",
+    "packaging",
+    "dask[complete]",
+    "argcomplete",
+    "frida",
+    "frida-tools",
+    "cvss",
+    "docker",
+    "rich",
+]
+classifiers = [
+    "License :: OSI Approved :: GNU Lesser General Public License v3 or later (LGPLv3+)",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+]
+keywords = [
+    "android-security",
+	"cisa-kev",
+	"container-security",
+	"cve",
+	"cve-bin-tool",
+	"cve-data",
+	"cve-exploit",
+	"cvss",
+	"docker-security",
+	"epss",
+	"grype",
+	"security",
+	"vanir",
+	"vulnerability",
+	"vulnerability-analysis",
+	"vulnerability-assessment",
+	"vulnerability-management",
+	"vulnerability-scanner",
+	"yocto"
+]
+
+[project.scripts]
+vera = "main:main"
+
+[project.optional-dependencies]
+test = []
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+exclude = ["src.exploit*"]
+
+[tool.setuptools.package-data]
+src = [
+    "*.sh",
+    "parser/*.sh",
+    "parser/utils/*.sh",
+    "parser/utils/*.py",
+    "parser/utils/*.sed",
+    "analyser/*.sh",
+    "analyser/*.sed",
+    "analyser/utils/*.js",
+    "analyser/utils/*.py",
+]
+
+[tool.setuptools.data-files]
+"share/vera" = ["parse.sh", "scan.sh", "analyse.sh", "run.sh", "import-image.sh", "clean.sh"]
+"share/vera/src" = ["src/autocompletion.sh"]
+"share/vera/src/parser" = ["src/parser/*.sh"]
+"share/vera/src/parser/utils" = [
+    "src/parser/utils/*.sh",
+    "src/parser/utils/*.py",
+    "src/parser/utils/*.sed",
+]
+"share/vera/src/analyser" = [
+    "src/analyser/*.sh",
+    "src/analyser/*.sed",
+    "src/analyser/*.py",
+]
+"share/vera/src/analyser/utils" = [
+    "src/analyser/utils/*.js",
+    "src/analyser/utils/*.py",
+]

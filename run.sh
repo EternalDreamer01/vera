@@ -48,6 +48,14 @@ if [[ "${image_name: -6}" == ".qcow2" ]]; then
 
 else
 	SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+	exploit_dir="$SCRIPT_DIR/exploit"
+	if [ ! -d "$exploit_dir" ]; then
+		exploit_dir="$PWD/exploit"
+	fi
+	if [ ! -d "$exploit_dir" ]; then
+		echo "Error: exploit directory not found in the working directory" >&2
+		exit 1
+	fi
 
 	docker run \
 		-it \
@@ -55,7 +63,7 @@ else
 		--privileged \
 		--cgroupns=host \
 		-v /sys/fs/cgroup:/sys/fs/cgroup:ro \
-		-v "$SCRIPT_DIR/exploit:/exploit:rw" \
+		-v "$exploit_dir:/exploit:rw" \
 		-w /exploit \
 		"${other[@]}" \
 		"$image_name" "$cmd"

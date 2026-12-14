@@ -9,5 +9,6 @@ dask[complete]
 argcomplete
 frida
 frida-tools
-sqlite3
 cvss
+docker
+rich

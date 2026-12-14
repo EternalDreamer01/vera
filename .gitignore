@@ -77,3 +77,6 @@ osv/
 
 out/
 cves.json
+
+*.egg-info/
+build/
