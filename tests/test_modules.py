@@ -1,14 +1,50 @@
 import importlib.util
+import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+import zipfile
+from unittest.mock import ANY, Mock, patch
 
 from src.docker import container_exec_run, determine_pkg_mngr, pip_audit
 from src.resolve import resolve_unknown_scores
 from src.source.file import process_csv
+from src.utils import revert_and_pull, update_android_vulnerabilities
+
+
+class VulnerabilityUpdateTests(unittest.TestCase):
+	def test_revert_and_pull_existing_cvelist_repository(self):
+		repo = Mock()
+		with tempfile.TemporaryDirectory() as directory, \
+		     patch("src.utils.os.path.exists", return_value=True), \
+		     patch("src.utils.git.Repo", return_value=repo):
+			self.assertTrue(revert_and_pull(
+				"https://github.com/CVEProject/cvelistV5.git",
+				directory,
+			))
+		repo.remotes.origin.fetch.assert_called_once_with("main", progress=ANY)
+		self.assertEqual(repo.git.reset.call_count, 2)
+		repo.git.clean.assert_called_once_with("-fd", "cves")
+
+	def test_update_android_vulnerabilities_download(self):
+		buffer = io.BytesIO()
+		with zipfile.ZipFile(buffer, "w") as archive:
+			archive.writestr("ASB-A-123.json", '{"aliases":["CVE-2024-1234"]}')
+		response = Mock()
+		response.raise_for_status.return_value = None
+		response.iter_content.return_value = [buffer.getvalue()]
+
+		with tempfile.TemporaryDirectory() as directory:
+			archive_path = os.path.join(directory, "android.zip")
+			with patch("src.utils.requests.get", return_value=response):
+				self.assertTrue(update_android_vulnerabilities(
+					"https://storage.googleapis.com/osv-vulnerabilities/Android/all.zip",
+					archive_path,
+				))
+			with zipfile.ZipFile(archive_path, "r") as downloaded:
+				self.assertIn("ASB-A-123.json", downloaded.namelist())
 
 
 class DockerTests(unittest.TestCase):

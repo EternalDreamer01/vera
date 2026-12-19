@@ -17,11 +17,16 @@
 
 from dotenv import load_dotenv
 import os
+from pathlib import Path
 
 load_dotenv()
 
-CVE_SUBMODULE_PATH = os.getenv("CVE_SUBMODULE_PATH", "./cvelistV5")
+CVE_SUBMODULE_PATH = os.getenv("CVE_SUBMODULE_PATH")
 CVE_SUBMODULE_URL = os.getenv("CVE_SUBMODULE_URL", "https://github.com/CVEProject/cvelistV5.git")
+ANDROID_VULNERABILITY_URL = os.getenv(
+    "ANDROID_VULNERABILITY_URL",
+    "https://storage.googleapis.com/osv-vulnerabilities/Android/all.zip",
+)
 
 DEFAULT_START_YEAR = int(os.getenv("DEFAULT_START_YEAR", "2017"))
 DEFAULT_TEST_YEAR = int(os.getenv("DEFAULT_TEST_YEAR", str(DEFAULT_START_YEAR)))
@@ -29,7 +34,31 @@ DEFAULT_TEST_INPUT_FILE = os.getenv("DEFAULT_TEST_INPUT_FILE")
 DEFAULT_TEST_OUTPUT_FILE = os.getenv("DEFAULT_TEST_OUTPUT_FILE")
 
 IMPERFECT_MATCH_VERSION_MARGIN = float(os.getenv("IMPERFECT_MATCH_VERSION_MARGIN", "0.8"))
-CVELIST_DIRECTORY = os.getenv("CVELIST_DIRECTORY", "./cvelistV5")
+
+
+def resolve_cvelist_directory():
+    configured = os.getenv("CVELIST_DIRECTORY")
+    if configured:
+        return str(Path(configured).expanduser())
+
+    submodule = os.getenv("CVE_SUBMODULE_PATH")
+    if submodule:
+        return str(Path(submodule).expanduser())
+
+    workspace = os.getenv("VERA_WORKSPACE")
+    if workspace:
+        return str(Path(workspace).expanduser() / "cvelistV5")
+
+    return str(Path.cwd() / "cvelistV5")
+
+
+CVELIST_DIRECTORY = resolve_cvelist_directory()
+if CVE_SUBMODULE_PATH is None:
+    CVE_SUBMODULE_PATH = CVELIST_DIRECTORY
+ANDROID_VULNERABILITY_ARCHIVE = os.getenv(
+    "ANDROID_VULNERABILITY_ARCHIVE",
+    str(Path(os.getenv("VERA_WORKSPACE", os.getcwd())).expanduser() / "android.zip"),
+)
 IGNORED_PREFIX = r"^(python3?|(ros|linux|golang|r|ruby)-[a-z]+)-|(nvidia|microsoft)(\s+|-)"
 SLIGHT_FORMAT = r"-|_|\&| "
 DEFAULT_OUT = "out.json"
@@ -48,7 +77,6 @@ def get_cve_years(cve_directory):
         return []
 
 CVE_YEARS = []
-DOCKER_DEST = ["fw", "os"]
 
 # Lowercase
 KNOWN_PRODUCT_VENDOR = {

@@ -58,10 +58,3 @@ class Upgrade(ArgEnum):
 
 	def __str__(self):
 		return "{ "+(' | '.join(ArgEnum.choices(Upgrade)))+" }"
-
-class UpdateAction(argparse.Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        # Set the UPDATE flag to True
-        setattr(namespace, self.dest, True)
-        # Also store the fact that we're updating to skip year validation
-        parser._skip_year_validation = True

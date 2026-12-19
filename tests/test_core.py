@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 
 from packaging.version import Version
 
-from src.arg import ArgEnum, Strict, UpdateAction, Upgrade
+from src.arg import ArgEnum, Strict
 from src.challenge import make_tasks, slice_pkg, test_container, write_data
 from src.constants import get_cve_years
 from src.load import are_any_words_in_list_case_insensitive, filter_invalid_products
@@ -70,15 +70,19 @@ class ConstantsAndArgumentTests(unittest.TestCase):
 			self.assertEqual(get_cve_years(directory), [2024, 2026])
 		self.assertEqual(get_cve_years("/path/that/does/not/exist"), [])
 
+	def test_resolve_cvelist_directory(self):
+		from src.constants import resolve_cvelist_directory
+		with tempfile.TemporaryDirectory() as directory:
+			with patch.dict(os.environ, {"VERA_WORKSPACE": directory}, clear=False):
+				os.environ.pop("CVELIST_DIRECTORY", None)
+				self.assertEqual(
+					resolve_cvelist_directory(),
+					os.path.join(directory, "cvelistV5"),
+				)
+
 	def test_arg_enums_and_update_action(self):
-		self.assertEqual(Upgrade.BOTH.value, 2)
-		self.assertIn("RAW", ArgEnum.choices(Upgrade))
 		parser = argparse.ArgumentParser()
 		namespace = argparse.Namespace()
-		action = UpdateAction(option_strings=["-u"], dest="UPDATE")
-		action(parser, namespace, None)
-		self.assertTrue(namespace.UPDATE)
-		self.assertTrue(parser._skip_year_validation)
 		self.assertEqual(Strict.STRICT_VP.value, 2)
 
 
@@ -125,6 +129,16 @@ class VersionTests(unittest.TestCase):
 
 
 class CVELoadingAndChallengeTests(unittest.TestCase):
+	def test_load_cves_skips_malformed_json_when_formatting(self):
+		import src.load as load_module
+		with tempfile.TemporaryDirectory() as directory:
+			year_dir = os.path.join(directory, "cves", "2026", "55xxx")
+			os.makedirs(year_dir)
+			open(os.path.join(year_dir, "CVE-2026-55173.json"), "w").close()
+			with patch.object(load_module, "CVELIST_DIRECTORY", directory):
+				result = load_module.load_cves("Formatting CVEs", 2026, write_out=True)
+		self.assertEqual(result, {})
+
 	def test_product_filter_words_and_platforms(self):
 		self.assertTrue(are_any_words_in_list_case_insensitive(["linux"], ["Windows", "Linux"]))
 		affected = [

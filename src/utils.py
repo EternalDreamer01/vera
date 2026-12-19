@@ -32,6 +32,8 @@ import os
 import re
 import requests
 from rich import console, progress
+import tempfile
+import zipfile
 
 
 def max_score(metrics: list[dict]) -> float:
@@ -267,16 +269,55 @@ class CustomRemoteProgress(git.RemoteProgress):
 
 def revert_and_pull(url, path):
 	try:
+		path = os.path.abspath(os.path.expanduser(path))
 		if os.path.exists(path):
 			repo = git.Repo(path)
-			repo.remotes.origin.pull(progress=CustomRemoteProgress())
+			repo.remotes.origin.fetch("main", progress=CustomRemoteProgress())
+			repo.git.reset("--hard", "FETCH_HEAD")
+			repo.git.clean("-fd", "cves")
+			repo.git.reset("--hard", "FETCH_HEAD")
 		else:
+			os.makedirs(os.path.dirname(path), exist_ok=True)
 			git.Repo.clone_from(url=url, to_path=path, depth=1, progress=CustomRemoteProgress())
 
 		oprint("CVEs updated successfully")
+		return True
 	except Exception as e:
 		traceback.print_exception(type(e), e, e.__traceback__)
 		# eprint(f"An error occurred: {e}")
+		return False
+
+
+def update_android_vulnerabilities(url, archive_path):
+	try:
+		archive_path = os.path.abspath(os.path.expanduser(archive_path))
+		os.makedirs(os.path.dirname(archive_path), exist_ok=True)
+		response = requests.get(url, stream=True, timeout=60)
+		response.raise_for_status()
+
+		fd, temp_path = tempfile.mkstemp(
+			prefix=".android-vulnerabilities-",
+			suffix=".zip",
+			dir=os.path.dirname(archive_path),
+		)
+		try:
+			with os.fdopen(fd, "wb") as archive:
+				for chunk in response.iter_content(chunk_size=1024 * 1024):
+					if chunk:
+						archive.write(chunk)
+			with zipfile.ZipFile(temp_path, "r") as downloaded:
+				if not downloaded.namelist():
+					raise ValueError("Downloaded Android vulnerability archive is empty")
+			os.replace(temp_path, archive_path)
+		finally:
+			if os.path.exists(temp_path):
+				os.unlink(temp_path)
+
+		oprint("Android vulnerabilities updated successfully")
+		return True
+	except Exception as e:
+		traceback.print_exception(type(e), e, e.__traceback__)
+		return False
 
 def command_exists(name: str) -> str:
 	"""Check whether `name` is on PATH and marked as executable."""
@@ -317,7 +358,7 @@ def get_cve_data(cveid: str, ecosystem_id: str|None, allow_local: str = "yes") -
 			import zipfile, json
 
 			try:
-				archive = zipfile.ZipFile('android.zip', 'r')
+				archive = zipfile.ZipFile(ANDROID_VULNERABILITY_ARCHIVE, 'r')
 
 				raw = archive.read(ecosystem_id + '.json')
 				parsed = json.loads(raw)

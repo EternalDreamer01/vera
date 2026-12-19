@@ -28,26 +28,97 @@ from pathlib import Path
 from src import *
 
 
-SHELL_COMMANDS = ("analyse", "scan", "run", "parse", "import-image")
+SHELL_COMMANDS = ("run", "import-image")
+PARSE_DIRECT_COMMANDS = (
+	"inspect", "i",
+	"cve",
+	"compress",
+	"search", "s",
+)
+PARSE_ALIASES = {
+	"i": "inspect",
+	"s": "search",
+}
+ANALYSE_DIRECT_COMMANDS = (
+	"adb-maps", "am",
+	"adb-ps-search", "aps",
+	"adb-trace-server", "ats",
+	"adb-trace", "at",
+	"adb-log", "al",
+	"adb-symbol", "as",
+	"adb-import-exploits", "aie",
+	"serve",
+	"search-callers", "sc",
+	"search-symbol", "sy",
+	"changelog", "c",
+	"search-sxid", "sx",
+	"selinux", "se",
+	"users", "u",
+)
+ANALYSE_ALIASES = {
+	"am": "adb-maps",
+	"aps": "adb-ps-search",
+	"ats": "adb-trace-server",
+	"at": "adb-trace",
+	"al": "adb-log",
+	"as": "adb-symbol",
+	"aie": "adb-import-exploits",
+	"sc": "search-callers",
+	"sy": "search-symbol",
+	"c": "changelog",
+	"sx": "search-sxid",
+	"se": "selinux",
+	"u": "users",
+}
+
+
+def run_script_command(command: str, arguments: list[str]) -> int:
+	script_name = f"{command}.sh"
+	script = Path(__file__).resolve().parent / script_name
+	if not script.is_file():
+		script = Path(sysconfig.get_path("data")) / "share" / "vera" / script_name
+	if not script.is_file():
+		print(f"Error: script not found: {script}", file=sys.stderr)
+		return 1
+	try:
+		return subprocess.run(
+			["bash", str(script), *arguments],
+			env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
+		).returncode
+	except OSError as error:
+		print(f"Error running {script_name}: {error}", file=sys.stderr)
+		return 1
+
+
+def update_vulnerability_databases() -> int:
+	cve_success = revert_and_pull(CVE_SUBMODULE_URL, CVE_SUBMODULE_PATH)
+	android_success = update_android_vulnerabilities(
+		ANDROID_VULNERABILITY_URL,
+		ANDROID_VULNERABILITY_ARCHIVE,
+	)
+	if cve_success:
+		pass
+		# cves_init(DEFAULT_START_YEAR, False, True)
+		# oprint("CVEs formatted successfully")
+	if not cve_success or not android_success:
+		return 1
+	return 0
 
 
 def main():
-	if len(sys.argv) > 1 and sys.argv[1] in SHELL_COMMANDS:
-		script_name = f"{sys.argv[1]}.sh"
-		script = Path(__file__).resolve().parent / script_name
-		if not script.is_file():
-			script = Path(sysconfig.get_path("data")) / "share" / "vera" / script_name
-		if not script.is_file():
-			print(f"Error: script not found: {script}", file=sys.stderr)
-			return 1
-		try:
-			return subprocess.run(
-				["bash", str(script), *sys.argv[2:]],
-				env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
-			).returncode
-		except OSError as error:
-			print(f"Error running {script_name}: {error}", file=sys.stderr)
-			return 1
+	if len(sys.argv) > 1 and sys.argv[1] in ("update", "u"):
+		return update_vulnerability_databases()
+
+	if len(sys.argv) > 1 and sys.argv[1] in PARSE_DIRECT_COMMANDS:
+		command = PARSE_ALIASES.get(sys.argv[1], sys.argv[1])
+		return run_script_command("parse", [command, *sys.argv[2:]])
+
+	if len(sys.argv) > 1 and sys.argv[1] in ANALYSE_DIRECT_COMMANDS:
+		command = ANALYSE_ALIASES.get(sys.argv[1], sys.argv[1])
+		return run_script_command("analyse", [command, *sys.argv[2:]])
+
+	if len(sys.argv) > 1 and sys.argv[1].startswith(("CVE-", "ASB-", "PUB-")):
+		return run_script_command("parse", ["cve", *sys.argv[1:]])
 
 	CVE_YEARS = get_cve_years(f"{CVELIST_DIRECTORY}/cves")
 	if len(CVE_YEARS) == 0:
@@ -89,252 +160,137 @@ def main():
 
 	parser = argparse.ArgumentParser(
 		usage=argparse.SUPPRESS,
-		description="\x1b[4mUsage:\x1b[0m \x1b[36m%(prog)s\x1b[0m [OPTIONS] [ --pkg | --docker ] SOURCE...\n"
-			"       %(prog)s {analyse,scan,run,parse,import-image} [ARGS...]\n\n"
-			"Check vulnerabilities within a list of package=version",
+		description="\x1b[4mUsage:\x1b[0m \x1b[36m%(prog)s\x1b[0m COMMAND [ARGUMENTS]...",
 		formatter_class=argparse.RawTextHelpFormatter,
-		add_help=False
+		add_help=False,
+		epilog="""\x1b[1;4;36mParse\x1b[0m:
+  inspect, cve, search, compress
+
+\x1b[1;4;36mAnalyse\x1b[0m:
+  adb-maps, adb-ps-search, adb-trace, search-callers, search-symbol,
+  changelog, search-sxid, selinux, users
+
+\x1b[1;4;36mScan\x1b[0m:
+  scan {osv,cbt,grype,trivy} [SOURCE...]""",
 	)
-	parser.add_argument('SOURCE', nargs="*", help=argparse.SUPPRESS)
-	source_group = parser.add_argument_group("\x1b[4mSource\x1b[0m", description="Only one option can be used at a time.\nDefault is from a file containing a list of package=version")
-	source_group.add_argument(
-		'-p', '--pkg',
-		# type=check_pkg,
-		action="store_true",
-		dest="PKG",
-		help="SOURCE as package/version to check. Expect PKG_NAME=VERSION..."
-    )
-	source_group.add_argument(
-		'-d', '--docker',
-		# type=check_docker_dest,
-		type=str.lower,
-		choices=DOCKER_DEST,
-		# metavar="TYPE",
-		dest="DOCKER_DEST",
-		default="",
-		help="""SOURCE as Docker(s) to test. Docker type as parameter:
-    fw: Framework(s)
-    os: OS
-  Supports OS using apt/apt-get, dnf or yum as package manager"""
+	commands = parser.add_subparsers(
+		title="\x1b[4;36mCommands\x1b[0m",
+		dest="COMMAND",
+		metavar="COMMAND",
 	)
-	option_group = parser.add_argument_group("\x1b[4mOptions\x1b[0m")
-	option_group.add_argument(
-		'-s', '--strict',
-		action="store_true",
-		dest="STRICT",
-		default=False,
-		help="""Perfect match only when specified
-  Note: Higher accuracy take less time, but can be incomplete
-  Default: Disabled""")
-# 	option_group.add_argument(
-# 		'-s', '--strict',
-# 		choices=[str(e.value) for e in Strict],
-# 		dest="STRICT",
-# 		default=1,
-# 		help="""0: Flexible
-# 1: Check vendor flexibly and description WITH OR WITHOUT eventual 2nd part. Looking for the prefix anywhere
-# Perfect match only when specified
-# Note: Higher accuracy take less time, but can be incomplete
-# Default: Disabled""")
-	option_group.add_argument(
-		'-y', '--year',
-		type=check_year,
-		dest="YEAR",
-		default=DEFAULT_START_YEAR,
-		help=f"""Look for CVEs since this year
-Expect a number between {CVE_YEARS[0]} and {CVE_YEARS[-1]}
-Default: {DEFAULT_START_YEAR}""")
-	option_group.add_argument(
-		'-u', '--update',
-		action=UpdateAction,
-		nargs=0,
-		dest="UPDATE",
-		help="""Format/update CVEs.
-Argument -y/--year applies"""
-    )
-	option_group.add_argument(
-		'--format-only',
-		action="store_true",
-		dest="FORMAT_ONLY",
-		help="""Format CVEs.
-Argument -y/--year applies"""
-    )
-	option_group.add_argument(
-		'--depth',
-		type=check_depth,
-		dest="DEPTH",
-		default=0,
-		help="""Depth of submodules to check, in addition to the full-one.
-  Cannot be used with -s/--strict
-  0 means limitless.
-  Default: 0"""
-    )
-	option_group.add_argument(
-		'-t', '--test',
-		action="store_true",
-		dest="TEST",
-		help="Launch test"
-    )
-	option_group.add_argument(
-		'-k', '--keep-spaces',
-		action="store_true",
-		dest="SPACE",
-		help="""Keep products containing spaces
-You might want to enable this for products rather than packages"""
-    )
-	option_group.add_argument(
-		'--scanner',
-		type=str.lower,
-		choices=["osv", "cbt", "grype", "trivy"],
+
+	update_parser = commands.add_parser(
+		"update",
+		aliases=("u",),
+		help="Update the CVE List V5 and Android vulnerability databases",
+		add_help=False,
+	)
+	update_parser.set_defaults(COMMAND_ACTION="update")
+
+	help_parser = commands.add_parser(
+		"help",
+		aliases=("h",),
+		help="Show this help message",
+		add_help=False,
+	)
+	help_parser.set_defaults(COMMAND_ACTION="help")
+
+	parse_parser = commands.add_parser("parse", help="Parse reports and CVE data", add_help=False)
+	parse_commands = parse_parser.add_subparsers(
+		title="\x1b[4;36mParse\x1b[0m",
+		dest="PARSE_COMMAND",
+		metavar="COMMAND",
+	)
+
+	def add_parse_command(name, help_text, aliases=()):
+		command = parse_commands.add_parser(name, aliases=aliases, help=help_text, add_help=False)
+		command.add_argument("arguments", nargs=argparse.REMAINDER)
+		command.set_defaults(PARSE_COMMAND_NAME=name)
+		return command
+
+	add_parse_command("inspect", "Inspect a parsed report", aliases=("i",))
+	add_parse_command("cve", "Show CVE details")
+	add_parse_command("search", "Search the CVE list", aliases=("s",))
+	add_parse_command("compress", "Compress report JSON")
+	add_parse_command("help", "Show Parse help", aliases=("h",))
+
+	analyse_parser = commands.add_parser("analyse", help="Analyse binaries and devices", add_help=False)
+	analyse_commands = analyse_parser.add_subparsers(
+		title="\x1b[4;36mAnalyse\x1b[0m",
+		dest="ANALYSE_COMMAND",
+		metavar="COMMAND",
+	)
+
+	def add_analyse_command(name, help_text, aliases=()):
+		command = analyse_commands.add_parser(name, aliases=aliases, help=help_text, add_help=False)
+		command.add_argument("arguments", nargs=argparse.REMAINDER)
+		command.set_defaults(ANALYSE_COMMAND_NAME=name)
+		return command
+
+	add_analyse_command("adb-maps", "Search Android process maps", aliases=("am",))
+	add_analyse_command("adb-ps-search", "Search Android processes", aliases=("aps",))
+	add_analyse_command("adb-trace-server", "Start the Android trace server", aliases=("ats",))
+	add_analyse_command("adb-trace", "Trace Android process calls", aliases=("at",))
+	add_analyse_command("adb-log", "Extract an Android trace log", aliases=("al",))
+	add_analyse_command("adb-symbol", "Inspect an Android binary", aliases=("as",))
+	add_analyse_command("adb-import-exploits", "Import exploits onto Android", aliases=("aie",))
+	add_analyse_command("serve", "Serve an exploit directory")
+	add_analyse_command("search-callers", "Search functions that call a target", aliases=("sc",))
+	add_analyse_command("search-symbol", "Search which library defines a symbol", aliases=("sy",))
+	add_analyse_command("changelog", "Check package changelogs for CVEs", aliases=("c",))
+	add_analyse_command("search-sxid", "Search SUID/SGID files", aliases=("sx",))
+	add_analyse_command("selinux", "View SELinux configuration", aliases=("se",))
+	add_analyse_command("users", "List users", aliases=("u",))
+	add_analyse_command("help", "Show Analyse help", aliases=("h",))
+
+	scan_parser = commands.add_parser("scan", help="Scan with an external scanner", add_help=False)
+	scan_commands = scan_parser.add_subparsers(
+		title="\x1b[4;36mScanners\x1b[0m",
 		dest="SCANNER",
 		metavar="SCANNER",
-		help=f"""Scan using a different scanner:
-  {command_exists('osv-scanner')}  osv: OSV-Scanner
-  {command_exists('cve-bin-tool')}  cbt: CVE Binary Tool
-  {command_exists('grype')}  grype: Grype
-  {command_exists('trivy')}  trivy: Trivy"""
-    )
-	PLATFORM = ["linux", "windows", "macos", "ios", "android"]
-	ARCHITECTURE = ["i386", "amd64", "arm", "arm64", "any"]
-	non_docker_group = parser.add_argument_group("\x1b[4mNon-Docker specific\x1b[0m")
-	# non_docker_group.add_argument(
-	# 	'-l', '--platform',
-	# 	metavar="PLATFORM",
-	# 	choices=PLATFORM,
-	# 	dest="PLATFORM",
-	# 	help=""""""
-    # )
-	# non_docker_group.add_argument(
-	# 	'-a', '--arch',
-	# 	metavar="ARCHITECTURE",
-	# 	choices=ARCHITECTURE,
-	# 	dest="ARCHITECTURE",
-	# 	help=""""""
-    # )
-	non_docker_group.add_argument(
-		'-o', '--out',
-		type=str,
-		dest="OUT",
-		default=DEFAULT_OUT,
-		help=f"Output file\nDefault: '{DEFAULT_OUT}'")
-	non_docker_group.add_argument(
-		'-f', '--force',
-		action="store_true",
-		dest="FORCE",
-		help="Force overwrite"
-    )
-
-	docker_group = parser.add_argument_group("\x1b[4mDocker specific\x1b[0m")
-	docker_group.add_argument(
-		'--pip',
-		type=str.lower,
-		choices=["yes", "no", "only"],
-		dest="PIP",
-		help="yes: Test pip dependencies (default)\nno: Do not test pip dependencies\nonly: Test only pip dependencies, not OS dependencies"
 	)
-	# docker_group.add_argument(
-	# 	'--review-changelogs',
-	# 	type=str,
-	# 	dest="REVIEW_CHANGELOG",
-	# 	help="Check changelogs for each CVE within the folder REVIEW_CHANGELOG, and modify reports in-place accordingly"
-	# )
-	# docker_group.add_argument(
-	# 	'--exploit-only',
-	# 	action="store_true",
-	# 	dest="EXPLOIT_ONLY",
-	# 	help="Try exploits only"
-	# )
-	docker_group.add_argument(
-		'--upgrade',
-		choices=ArgEnum.choices(Upgrade),
-		metavar="UPGRADE",
-		dest="UPGRADE",
-		default=Upgrade.BOTH,
-		help="""  0 / RAW:  Raw only (fast)
-  1 / UP:   Upgrade only
-  2 / BOTH: Both (default)"""
-	)
+	for scanner in ("osv", "cbt", "grype", "trivy"):
+		scanner_parser = scan_commands.add_parser(scanner, help=f"Scan with {scanner}")
+		scanner_parser.add_argument("SOURCE", nargs="*", help="Images or sources to scan")
 
-	non_docker_group.add_argument(
-		'--resolve',
-		type=str,
-		dest="RESOLVE",
-		help="Resolve all unknown CVSS score within the folder RESOLVE"
-	)
+	for shell_command in ("run", "import-image"):
+		shell_parser = commands.add_parser(shell_command, help=f"Run {shell_command}", add_help=False)
+		shell_parser.add_argument("arguments", nargs=argparse.REMAINDER)
+		shell_parser.set_defaults(SCRIPT=shell_command)
 
-	non_docker_group.add_argument(
-		'--allow-local',
-		type=str.lower,
-		choices=["yes", "no", "only"],
-		dest="ALLOW_LOCAL",
-		help="""yes:  Use local database (MITRE) and remote if not found
-no:   Use remote databases only
-only: Use local database only (MITRE)"""
-	)
-
-	option_group.add_argument('-h', '--help', action='help', help='Show this help message and exit')
 	argcomplete.autocomplete(parser)
-	args = parser.parse_args()
+	raw_tail = sys.argv[2:]
+	args, unknown = parser.parse_known_args()
+	if hasattr(args, "arguments"):
+		args.arguments.extend(unknown)
 
 	# print(args)
  
 	try:
-		##### UPDATE CVEs LIST #####
-		if args.UPDATE:
-			if not args.FORMAT_ONLY:
-				revert_and_pull(CVE_SUBMODULE_URL, CVE_SUBMODULE_PATH)
-			cves_init(args.YEAR, args.SPACE, True)
-			oprint("CVEs formatted successfully")
-			return 0
-		if args.RESOLVE is not None:
-			resolve_unknown_scores(args.RESOLVE, args.ALLOW_LOCAL)
-			return 0
 		# if args.REVIEW_CHANGELOG is not None:
 		# 	review_changelogs(args.REVIEW_CHANGELOG)
 		# 	return 0
 
-		### PREPARE ###
-  
-		# Setup ENV TEST
-		if args.TEST:
-			args.YEAR = DEFAULT_TEST_YEAR
-			if not args.PKG and not args.SOURCE:
-				args.SOURCE.append(DEFAULT_TEST_INPUT_FILE)
-			args.OUT = DEFAULT_TEST_OUTPUT_FILE
+		if getattr(args, "COMMAND_ACTION", None) == "help":
+			parser.print_help()
+			return 0
 
-		if args.DOCKER_DEST:
-			process_dockers(args.SOURCE, args.DOCKER_DEST, args.UPGRADE, args.YEAR, args.PIP, False, args.DEPTH)			
-		elif args.SCANNER:
-			subprocess.run(f"./src/scan.sh {args.SCANNER} { ' '.join(args.SOURCE)}", shell = True, executable="/bin/bash")
-		else:
-			# .json missing
-			if not args.OUT.endswith(".json"):
-				args.OUT += ".json"
+		if getattr(args, "COMMAND_ACTION", None) == "update":
+			return update_vulnerability_databases()
 
-			# OUT dest already exist
-			if not args.FORCE and os.path.isfile(args.OUT):
-				answer = input(f"'{args.OUT}' already exist, do you want to overwrite it ? (y/N) ")
-				if answer[0].lower() != "y":
-					print("Aborted.")
-					return 1
+		if args.COMMAND == "scan" and args.SCANNER:
+			return run_script_command("scan", [args.SCANNER, *args.SOURCE])
 
-			##### CHALLENGE PKG PASSED THRU CLI #####
-			if args.PKG:
-				# print(args)
-				cves_init(args.YEAR, args.SPACE)
-				tasks = make_tasks(args.SOURCE, args.STRICT, args.DEPTH)
-				with CustomProgressBar():
-					results = compute(*tasks)
-				with open(args.OUT, "w", encoding="utf-8") as out:
-					out.write(json.dumps(results, default=serialize))
-			
-			##### CHALLENGE PKG IN FILES #####
-			elif args.SOURCE:
-				cves_init(args.YEAR, args.SPACE)
-				process_csv(args.SOURCE[0], args.SOURCE[0], args.OUT, args.STRICT, args.DEPTH)
+		if args.COMMAND == "parse" and hasattr(args, "PARSE_COMMAND_NAME"):
+			return run_script_command("parse", [args.PARSE_COMMAND_NAME, *sys.argv[3:]])
 
-			else:
-				parser.error("You must provide either at least one source or --pkg/-p argument.")
+		if args.COMMAND == "analyse" and hasattr(args, "ANALYSE_COMMAND_NAME"):
+			return run_script_command("analyse", [args.ANALYSE_COMMAND_NAME, *sys.argv[3:]])
+
+		if args.COMMAND in ("run", "import-image"):
+			return run_script_command(args.COMMAND, sys.argv[2:])
+
+		parser.error("You must provide a command.")
    
 	except KeyboardInterrupt:
 		pass

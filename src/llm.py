@@ -18,9 +18,7 @@
 import ollama
 import unittest
 import os, json
-# from .constants import CVELIST_DIRECTORY
-
-CVE_SUBMODULE_PATH = os.getenv("CVE_SUBMODULE_PATH", "./cvelistV5")
+from .constants import CVE_SUBMODULE_PATH
 
 SYSTEM_PROMPT = """You are a classification model.
 You are a classification model. You must reply with exactly one token: Yes, No, or NEI. Never add explanations, punctuation, or extra words.

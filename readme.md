@@ -25,14 +25,6 @@ Supported data and integrations include:
 - Search CVEs in Android, Linux, containers, and VxWorks/ROS 2 environments.
 - Check whether a package or function appears in a binary or library.
 
-VERA's built-in matching uses package-name and version heuristics. This may
-produce false positives or false negatives. Start with strict matching for
-more precise results:
-
-```sh
-vera scan --strict -d os ubuntu:22.04
-```
-
 ## Requirements
 
 - Python 3.9 or newer
@@ -43,7 +35,6 @@ Additional tools are required only for the corresponding scanner:
 
 | Feature | Tool |
 | --- | --- |
-| Built-in Docker scanner | Docker |
 | Grype reports | `grype` |
 | CVE Binary Tool reports | `cve-bin-tool` |
 | OSV reports | `osv-scanner` |
@@ -53,6 +44,7 @@ Additional tools are required only for the corresponding scanner:
 
 ## Installation
 
+### Manual
 Clone VERA with its submodules:
 ```sh
 git clone --depth 1 --recurse-submodules \
@@ -61,17 +53,29 @@ cd vera
 pip3 install -e .
 ```
 
-Run VERA from the repository root. VERA reads the local CVE database and writes
-output relative to the current working directory.
-
-Install Grype when it is needed:
+### Pypi
 ```sh
-curl -sSfL https://get.anchore.io/grype |
-  sudo sh -s -- -b /usr/local/bin
+pip3 install vera-cve-tools
+vera update # pull/update cvelistV5 and Android vulnerabilities
 ```
 
-Optional Bash and Zsh completion:
+When installing VERA as a Python package, `cvelistV5` is not bundled in the wheel.
+Initialize or refresh it with `vera update`, or set `CVELIST_DIRECTORY` to an existing
+`cvelistV5` checkout. If `VERA_WORKSPACE` is set, VERA uses
+`$VERA_WORKSPACE/cvelistV5` by default.
 
+### Recommended external scanners
+#### Grype
+```sh
+curl -sSfL https://get.anchore.io/grype | sudo sh -s -- -b /usr/local/bin
+```
+#### CVE Binary Tool
+```sh
+pip3 install cve-bin-tool
+```
+
+### Optional
+Optional Bash and Zsh completion:
 ```sh
 # Bash
 echo "source $PWD/src/autocompletion.sh" >> ~/.bashrc
@@ -82,14 +86,23 @@ echo "source $PWD/src/autocompletion.sh" >> ~/.zshrc
 
 ## Quick start
 
-Update and format the CVE database:
+Parse report files and CVE records:
 ```sh
-vera scan --update
+vera inspect ubuntu/22.04
+vera cve CVE-2024-1234 description
+vera search openssl
 ```
 
-Scan a Docker image with VERA's built-in scanner:
+Run binary and device analysis tools:
 ```sh
-vera scan -d os ubuntu:22.04
+vera search-symbol sqlite3
+vera search-callers /lib/x86_64-linux-gnu/libc.so.6 sqlite3
+vera changelog ubuntu:22.04 openssl CVE-2024-1234
+```
+
+Update and format the CVE database:
+```sh
+vera update  # alias: vera u
 ```
 
 Scan one or more images with Grype:
@@ -99,14 +112,9 @@ vera scan grype ubuntu:22.04 ubuntu:20.04
 
 Results are stored under `out/os/<OS>/<VERSION>/`. Inspect a report:
 ```sh
-vera parse inspect ubuntu/22.04
-vera parse inspect ubuntu/22.04 --filter-out=dos,stdlib
-vera parse inspect ubuntu/22.04 --sort=epss
-```
-
-Show a summary table:
-```sh
-vera parse table
+vera inspect ubuntu/22.04
+vera inspect ubuntu/22.04 --filter-out=dos,stdlib
+vera inspect ubuntu/22.04 --sort=epss
 ```
 
 ## Python and shell entry points
@@ -114,14 +122,15 @@ vera parse table
 The package installs a `vera` command and also exposes the project shell
 utilities under the active Python environment.
 ```sh
-vera parse help
+vera help
 vera scan grype ubuntu:22.04
 vera import-image image.vmdk image-name
-vera analyse function ubuntu:20.04 EVP_PKEY_decrypt
+vera search-symbol EVP_PKEY_decrypt
 ```
 
-Arguments after `vera parse`, `vera scan`, `vera analyse`, and
-`vera import-image` are passed to the corresponding shell script.
+Arguments after `vera scan` and `vera import-image` are passed to the
+corresponding shell script. Parse and analysis commands accept their native
+arguments directly.
 
 The Python distribution omits bundled proof-of-concept files and the automated
 privilege-escalation helper. `vera run` is therefore intended to be used only
@@ -132,20 +141,9 @@ from a checkout that contains an `exploit/` directory.
 ### Docker images
 
 ```sh
-vera scan -d os ubuntu:22.04 ubuntu:20.04
 vera scan grype ubuntu:22.04 ubuntu:20.04
 vera scan trivy ubuntu:22.04
 vera scan osv ubuntu:22.04
-```
-
-Use `--strict` to require closer package and version matches:
-```sh
-vera scan --strict -d os ubuntu:22.04
-```
-
-Use `--year` to change the earliest CVE year considered:
-```sh
-vera scan --year 2024 -d os ubuntu:22.04
 ```
 
 ### Disk images
@@ -160,12 +158,9 @@ privileges to complete the import.
 
 ### Android devices and emulators
 
-Download the Android vulnerability database:
+Update both the CVE List V5 and Android vulnerability database:
 ```sh
-mkdir -p android
-wget -O android/all.zip \
-  https://storage.googleapis.com/osv-vulnerabilities/Android/all.zip
-unzip android/all.zip -d android/
+vera update  # alias: vera u
 ```
 
 Connect an Android device or start an emulator, then run:
@@ -174,26 +169,6 @@ vera scan cbt
 ```
 
 The Android path uses ADB and may request root access.
-
-### Package lists
-
-Debian and derivatives:
-```sh
-apt list --installed > packages.txt
-```
-
-Fedora:
-```sh
-dnf list installed > packages.txt
-```
-
-OpenSUSE:
-```sh
-rpm -qa --queryformat '%{NAME}/now %{VERSION}\n' > packages.txt
-```
-
-Before using the package-list workflow, inspect `vera scan --help` for the
-current package and file options.
 
 ## Inspecting reports
 
@@ -205,38 +180,38 @@ out/os/<OS>/<VERSION>/<STATE>.<SCANNER>.json
 Common inspection commands:
 ```sh
 # Report overview
-vera parse inspect android/32/raw.vanir.json
+vera inspect android/32/raw.vanir.json
 
 # Complete finding list
-vera parse inspect android/32/raw.vanir.json -A
+vera inspect android/32/raw.vanir.json -A
 
 # Combine the default report with another scanner
-vera parse inspect android/32 --cbt
+vera inspect android/32 --cbt
 
 # Search for likely online exploits
-vera parse inspect android/32 --exploit
+vera inspect android/32 --exploit
 
 # Exclude findings by category
-vera parse inspect android/32 --filter-out=dos,stdlib
+vera inspect android/32 --filter-out=dos,stdlib
 
 # Sort by EPSS
-vera parse inspect android/32 --sort=epss
+vera inspect android/32 --sort=epss
 
 # All available inspection options
-vera parse inspect --help
+vera inspect --help
 ```
 
 Inspect a specific CVE:
 ```sh
-vera parse cve CVE-2022-35737
-vera parse cve CVE-2022-35737 description
-vera parse cve CVE-2022-35737 score
-vera parse cve CVE-2022-35737 exploit
+vera cve CVE-2022-35737
+vera cve CVE-2022-35737 description
+vera cve CVE-2022-35737 score
+vera cve CVE-2022-35737 exploit
 ```
 
 Android Security Bulletin IDs are also supported:
 ```sh
-vera parse cve ASB-A-266433089
+vera cve ASB-A-266433089
 ```
 
 ## Analysis
@@ -245,8 +220,7 @@ vera parse cve ASB-A-266433089
 
 Check whether a function is present in a static-linked binary or library:
 ```sh
-vera analyse function ubuntu:20.04 EVP_PKEY_decrypt
-vera analyse function ubuntu:20.04 EVP_PKEY_decrypt /usr/lib
+vera search-symbol EVP_PKEY_decrypt
 ```
 
 Dynamic linking and copied runtime code are not detected by this check.
@@ -254,7 +228,7 @@ Dynamic linking and copied runtime code are not detected by this check.
 ### Check package changelogs
 
 ```sh
-vera analyse changelog ubuntu:20.04 openssl CVE-2024-2511
+vera changelog ubuntu:20.04 openssl CVE-2024-2511
 ```
 
 ## Testing
@@ -277,33 +251,6 @@ access. Individual services require platform-specific toolchains and licenses.
 Platform-specific build instructions are available in:
 - [VxWorks build environment](docker/vxbuild/22.04/README.md)
 - [VxWorks ROS 2 build environment](docker/vxros2build/humble/README.md)
-
-## How matching works
-
-During `--update`, VERA normalizes CVE records into a format designed for
-fast local matching.
-
-The built-in matcher may apply these assumptions:
-- Package names can contain a suffix after `-`, space, or `_`.
-- Vendor prefixes such as `python3-`, `golang-`, `ros-`, `r-`, or `linux-`
-  may be removed.
-- Package names may omit separators, such as `7-zip` and `7zip`.
-- Product fields may include a vendor, for example `gnu/wget`.
-- Product fields may contain several products separated by `,`, `;`, or `:`.
-- Imperfect matches may be allowed when major versions are within a configurable
-  margin. The margin is controlled by `IMPERFECT_MATCH_VERSION_MARGIN` in
-  `.env`.
-
-Use `--strict` or `--update --year` when the search needs to be more precise.
-
-## CVEs before 2017
-
-CVE records from before 2017 are less consistently formatted and do not always
-contain structured vendor, product, or affected-version fields. VERA defaults
-to scanning from 2017.
-
-You can set another year with `--year`; older searches may be slower and less
-complete.
 
 ## Contributing and security
 

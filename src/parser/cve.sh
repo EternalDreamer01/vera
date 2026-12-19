@@ -46,7 +46,7 @@ fi
 
 if [[ "$cveId" == ASB-* || "$cveId" == PUB-* ]]; then
 	cveAlias="$( \
-		unzip -p android.zip "$cveId.json" \
+		unzip -p "$ANDROID_VULNERABILITY_ARCHIVE" "$cveId.json" \
 		| jq -r 'first(.aliases[] | select(startswith("CVE-")))' \
 	)"
 	if [[ -n "$cveAlias" && "$1" != "nr" && "$1" != "not-recursive" ]]; then
@@ -91,6 +91,7 @@ get_epss() {
 
 
 PROJECT_ROOT="$(realpath "$(dirname "$0")/../..")"
+ANDROID_VULNERABILITY_ARCHIVE="${ANDROID_VULNERABILITY_ARCHIVE:-${VERA_WORKSPACE:-$PROJECT_ROOT}/android.zip}"
 
 if [[ "$path" == "d" || "$path" == "desc" || "$path" == "description" ]]; then
 	if [[ "$cveId" != CVE-* ]]; then
@@ -212,7 +213,7 @@ elif [[ "$path" == "a" || "$path" == "aff" || "$path" == "affected" ]]; then
 # 	args=(-r)
 elif [[ "$path" == "r" || "$path" == "ref" || "$path" == "reference" ]]; then
 	if [[ "$cveId" != CVE-* ]]; then
-		data="$(unzip -p android.zip "$cveId.json")"
+		data="$(unzip -p "$ANDROID_VULNERABILITY_ARCHIVE" "$cveId.json")"
 		echo -n "$data" | jq -r '
 			# vanir signatures source
 			( .affected[]? // empty
@@ -308,7 +309,7 @@ fi
 
 
 if [[ "$cveId" != CVE-* ]]; then
-	unzip -p android.zip "$cveId.json" | jq "$path" $args
+	unzip -p "$ANDROID_VULNERABILITY_ARCHIVE" "$cveId.json" | jq "$path" $args
 
 else
 	year=$(echo "$cveId" | cut -d'-' -f2)

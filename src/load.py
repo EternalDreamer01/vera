@@ -110,8 +110,13 @@ def load_cves(desc: str, start_year: int, keep_spaces: bool = False, write_out: 
 			if not filename.endswith(".json"):# or filename != "CVE-2018-6508.json":
 				continue
 			valid = False
-			with open(f"{dirpath}/{filename}", 'r') as file:
-				data = json.load(file, object_hook=deserialize)
+			filepath = f"{dirpath}/{filename}"
+			try:
+				with open(filepath, 'r') as file:
+					data = json.load(file, object_hook=deserialize)
+			except (json.JSONDecodeError, UnicodeDecodeError, OSError) as error:
+				wprint(f"Skipping malformed CVE file {filepath}: {error}")
+				continue
 			affected = []
 			# if write_out:
 				# if data.get("valid") is None:

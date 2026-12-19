@@ -94,60 +94,22 @@ opts_inspect="
 complete -F _parser_completions parse.sh
 
 
-list_docker_images() {
-	docker images -a --format "{{.Repository}}:{{.Tag}}"
-}
 _main_completions() {
 	local cur prev opts
 	cur="${COMP_WORDS[COMP_CWORD]}"
 	prev="${COMP_WORDS[COMP_CWORD-1]}"
 	opts_empty="
--d --docker
--p --pkg
--s --strict
--y --year
--u --update
---format-only
---depth
--t --test
--k --keep-spaces
--h --help
-
--o --out
--f --force
-
---pip-only
---upgrade
---resolve"
+help
+update
+"
 
 	# When no arguments are provided, show the available options
 	if [[ $COMP_CWORD -eq 1 ]]; then
 		COMPREPLY=($(compgen -W "${opts_empty}" -- "$cur"))
 
 	# Generate completions based on the current word
-	elif [[ $prev == "--resolve" ]]; then
-		COMPREPLY=($(compgen -f -- "$cur"))
-
-	elif [[ $prev == "-y" || $prev == "--year" ]]; then
-		COMPREPLY=($(compgen -W "$(find cvelistV5/cves/* -maxdepth 0 -type d | sed 's/cvelistV5\/cves\///')" -- "$cur"))
-	elif [[ $prev == "--depth" || $prev == "-o" || $prev == "--out" || $prev == "-p" || $rev == "--pkg" ]]; then
-		COMPREPLY=()
-	elif [[ $prev == "-d" || $prev == "--docker" ]]; then
-		COMPREPLY=($(compgen -W "os fw" -- "$cur"))
 	else
-		local docker_arg_passed=false
-		for arg in "${COMP_WORDS[@]}"; do
-			if [[ "$arg" == "-d" || "$arg" == "--docker" ]]; then
-				docker_arg_passed=true
-				break
-			fi
-		done
-
-		if [[ $docker_arg_passed == true ]]; then
-			COMPREPLY=($(compgen -W "$(list_docker_images) ${opts_empty}" -- "$cur"))
-		else
-			COMPREPLY=($(compgen -W "${opts_empty}" -- "$cur"))
-		fi
+		COMPREPLY=($(compgen -W "${opts_empty}" -- "$cur"))
 	fi
 }
 
