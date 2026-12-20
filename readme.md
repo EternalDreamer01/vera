@@ -14,35 +14,52 @@ Supported data and integrations include:
 - [Vanir](https://github.com/google/vanir)
 - [Yocto `cve-check`](https://docs.yoctoproject.org/dev/dev-manual/vulnerabilities.html)
 - [CVE List V5](https://github.com/CVEProject/cvelistV5)
-- [pip-audit](https://github.com/pypa/pip-audit)
-- [Docker SDK for Python](https://docker-py.readthedocs.io/)
 
 ## Why use VERA?
 
+VERA isn't designed to completely replace other tools, it is designed to complement them, with:
 - Combine and compare reports from different scanners.
 - Filter findings by CVSS, EPSS, CISA KEV, attack type, product, or package.
 - Resolve CVE and package information without repeatedly querying remote APIs.
 - Search CVEs in Android, Linux, containers, and VxWorks/ROS 2 environments.
 - Check whether a package or function appears in a binary or library.
 
+## Responsible use
+
+VERA includes features that look up public exploit information and, in some modes, run exploit helpers and privilege-escalation tooling. Use these features only on systems you own or have explicit written authorization to test. Vulnerability findings should be handled through coordinated disclosure, and you are responsible for complying with the laws and policies that apply to your environment.
+
 ## Requirements
 
-- Python 3.9 or newer
-- Docker
-<!-- - Linux, macOS, or a compatible shell environment -->
+- __Python 3.9+__
+- __Docker__
+- __jq:__ report parsing
+- __SQLite3:__ CVE database
+- [__Grype__ (recommended scanner)](https://github.com/anchore/grype)
+- [__CVE Binary Tool__ (recommended scanner)](https://github.com/ossf/cve-bin-tool)
 
-Additional tools are required only for the corresponding scanner:
+__Recommended OS:__ Debian/Ubuntu (macOS untested)
 
-| Feature | Tool |
+__Note:__
+We recommend Grype and CVE Binary Tool because they appeared to be more efficient than others in our tests.
+
+
+Additional tools required by some features:
+| Feature | Tools |
 | --- | --- |
-| Grype reports | `grype` |
-| CVE Binary Tool reports | `cve-bin-tool` |
-| OSV reports | `osv-scanner` |
-| Trivy reports | `trivy` |
-| Android scanning | ADB and Android Debug Bridge support |
-| Disk-image import | `virt-tar-out` and `jq` |
+| CVE information | CVE List V5, `grype`, `sqlite3` |
+| Android scanning | [Android studio/ADB](https://developer.android.com/studio) |
+| Disk-image import | `virt-tar-out` (`libguestfs-tools`) |
+| JSON parsing and HTTP response parsing | `jq` |
 
 ## Installation
+
+### Prerequisites
+```sh
+sudo apt update
+sudo apt install -y jq android-tools-adb libguestfs-tools python3-pip sqlite3
+curl -sSfL https://get.anchore.io/grype | sudo sh -s -- -b /usr/local/bin
+python3 -m pip install --user cve-bin-tool
+```
 
 ### Manual
 Clone VERA with its submodules:
@@ -53,7 +70,7 @@ cd vera
 pip3 install -e .
 ```
 
-### Pypi
+### PyPI
 ```sh
 pip3 install vera-cve-tools
 vera update # pull/update cvelistV5 and Android vulnerabilities
@@ -64,17 +81,24 @@ Initialize or refresh it with `vera update`, or set `CVELIST_DIRECTORY` to an ex
 `cvelistV5` checkout. If `VERA_WORKSPACE` is set, VERA uses
 `$VERA_WORKSPACE/cvelistV5` by default.
 
-### Recommended external scanners
-#### Grype
+<details>
+  <summary style="cursor:pointer;"><b>Optional tools</b></summary>
+
 ```sh
-curl -sSfL https://get.anchore.io/grype | sudo sh -s -- -b /usr/local/bin
-```
-#### CVE Binary Tool
-```sh
-pip3 install cve-bin-tool
+# Trivy (Debian/Ubuntu)
+sudo apt-get install -y wget apt-transport-https gnupg
+wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
+  | gpg --dearmor \
+  | sudo tee /usr/share/keyrings/trivy.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb generic main" \
+  | sudo tee /etc/apt/sources.list.d/trivy.list
+sudo apt-get update
+sudo apt-get install -y trivy
+
+# OSV-Scanner (requires a compatible Go toolchain)
+go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
 ```
 
-### Optional
 Optional Bash and Zsh completion:
 ```sh
 # Bash
@@ -84,57 +108,129 @@ echo "source $PWD/src/autocompletion.sh" >> ~/.bashrc
 echo "source $PWD/src/autocompletion.sh" >> ~/.zshrc
 ```
 
+</details>
+
 ## Quick start
 
-Parse report files and CVE records:
-```sh
-vera inspect ubuntu/22.04
-vera cve CVE-2024-1234 description
-vera search openssl
-```
-
-Run binary and device analysis tools:
-```sh
-vera search-symbol sqlite3
-vera search-callers /lib/x86_64-linux-gnu/libc.so.6 sqlite3
-vera changelog ubuntu:22.04 openssl CVE-2024-1234
-```
-
-Update and format the CVE database:
+Update the CVE database:
 ```sh
 vera update  # alias: vera u
 ```
 
-Scan one or more images with Grype:
+### Scan
 ```sh
-vera scan grype ubuntu:22.04 ubuntu:20.04
-```
-
-Results are stored under `out/os/<OS>/<VERSION>/`. Inspect a report:
-```sh
-vera inspect ubuntu/22.04
-vera inspect ubuntu/22.04 --filter-out=dos,stdlib
-vera inspect ubuntu/22.04 --sort=epss
-```
-
-## Python and shell entry points
-
-The package installs a `vera` command and also exposes the project shell
-utilities under the active Python environment.
-```sh
-vera help
+vera scan <scanner> <container>
 vera scan grype ubuntu:22.04
-vera import-image image.vmdk image-name
-vera search-symbol EVP_PKEY_decrypt
+vera scan cbt # default to Android emulator scanning
+```
+Results are stored under `out/os/<OS>/<VERSION>/`
+
+### Inspect reports
+
+*After scanning its docker container:*
+```sh
+vera inspect ubuntu:22.04
+vera inspect ubuntu:22.04 --filter-out=dos,stdlib
+vera inspect ubuntu:22.04 --sort=epss
+```
+```sh
+$ vera inspect <container/file>
+$ vera inspect ubuntu:22.04
+CVSS  EPSS     Product         Ecosystem     ID               Cat.
+...
+7.2   0.00088  acl=2.3.1       ubuntu-22.04  CVE-2026-54370   LPE  
+7.4   0.00198  glibc=2.35      ubuntu-22.04  CVE-2026-146838  LPE  
+7.5   0.01121  pcre2=10.39     ubuntu-22.04  CVE-2022-41409   DoS  
+7.5   0.01588  libzstd=1.4.8   ubuntu-22.04  CVE-2022-4899    DoS  
+7.5   0.02049  krb5=1.19.2     ubuntu-22.04  CVE-2018-5709    RCE  
+7.5   0.02337  glibc=2.35      ubuntu-22.04  CVE-2016-20013   DoS  
+7.5   0.03076  pcre3=2;8.39    ubuntu-22.04  CVE-2017-11164   DoS  
+7.8   0.00442  perl=5.34.0     ubuntu-22.04  CVE-2023-47039   LPE  
+8.1   0.01742  perl=5.34.0     ubuntu-22.04  CVE-2023-31486   RCE  
+8.2   0.00385  krb5=1.19.2     ubuntu-22.04  CVE-2026-144713  RCE
 ```
 
-Arguments after `vera scan` and `vera import-image` are passed to the
-corresponding shell script. Parse and analysis commands accept their native
-arguments directly.
+### CVE records
+```sh
+$ vera cve <CVE-ID> <option>
+$ vera cve CVE-2024-1234 info
+EPSS:       0.01593
+Percentile: 0.77021
 
-The Python distribution omits bundled proof-of-concept files and the automated
-privilege-escalation helper. `vera run` is therefore intended to be used only
-from a checkout that contains an `exploit/` directory.
+CVSS 3.1:   6.4
+
+The Exclusive Addons for Elementor plugin for WordPress is vulnerable to Stored Cross-Site Scripting via data attribute in all versions up to, and including, 2.6.9 due to insufficient input sanitization and output escaping. This makes it possible for authenticated attackers, with contributor access or higher, to inject arbitrary web scripts in pages that will execute whenever a user accesses an injected page.
+
+
+Found: 2 potential exploit(s) for CVE-2024-1234
+   https://www.exploit-db.com/exploits/52126
+...
+```
+
+### Analysis
+Analysis is to ensure a CVE presence, with the following steps:
+- Ensure it hasn't been patched through changelog lookup
+	- Skippable if you used a scanner with tracking mechanism capabilities (e.g, Grype, Trivy, OSV)
+- Verify the vulnerable symbol/function presence on the system, and get its location if it exists
+	- You shall see the CVE information to know the vulnerable symbol/function
+- Search the callers of the vulnerable symbol/function. Doing so, the script `vera search-callers` will:
+	1. Perform a reverse recursive call graph, to determine all the symbols/functions that call the vulnerable symbol/function. Configurable with `--depth` (default to unlimited)
+	2. Find and return all the files that use any of the symbols/functions found previously. Configurable with `-d/--directory` (default to /usr/bin and /boot), `-t/--text-only` to check text files only
+
+<details>
+  <summary style="cursor:pointer;"><b>Example:</b></summary>
+
+```sh
+# Ensure the CVE hasn't been patched
+#  Skip if you used a scanner with tracking mechanism capabilities (e.g, Grype, Trivy, OSV)
+$ vera changelog <container> <product> <CVE-ID>
+$ vera changelog ubuntu:22.04 openssl CVE-2024-1234
+CVE-2024-1234 not fixed ⨯
+
+# Verify symbol/function presence on the system
+# And eventually get its location
+$ vera search-symbol <symbol/function> <container>
+$ vera search-symbol EVP_PKEY_decrypt ubuntu:22.04
+[*] Installing dependencies inside container...
+[+] Dependencies installed.
+
+ubuntu:22.04
+
+[########################################] | 100% Completed | 701.98 ms
+[+] 'EVP_PKEY_decrypt' is defined in:
+   /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+
+
+# Search the callers of the vulnerable symbol/function
+$ vera search-callers [ -d DIRECTORY ] <symbol-location> <symbol/function> <container>
+$ vera search-callers -d /usr/lib /usr/lib/x86_64-linux-gnu/libcrypto.so.3  EVP_PKEY_decrypt ubuntu:22.04
+[*] Installing dependencies inside container...
+[+] Dependencies installed.
+
+ubuntu:22.04:
+
+[*] Parsing shared library: /usr/lib/x86_64-linux-gnu/libcrypto.so.3 ...
+[*] Found 2163 functions depending on EVP_PKEY_decrypt
+[*] Scanning 619 ELF/DEX binaries in ['/usr/lib']...
+[########################################] | 100% Completed | 31.71 s
+[+] Binaries that reference dependent functions:
+  /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+  /usr/lib/x86_64-linux-gnu/libssl.so.3
+  /usr/lib/x86_64-linux-gnu/libdb-5.3.so
+  /usr/lib/x86_64-linux-gnu/libbsd.so.0.11.5
+  /usr/lib/x86_64-linux-gnu/libmd.so.0.0.5
+  /usr/lib/x86_64-linux-gnu/krb5/plugins/preauth/spake.so
+  /usr/lib/x86_64-linux-gnu/ossl-modules/legacy.so
+  /usr/lib/x86_64-linux-gnu/engines-3/loader_attic.so
+  /usr/lib/x86_64-linux-gnu/engines-3/afalg.so
+  /usr/lib/x86_64-linux-gnu/engines-3/padlock.so
+  /usr/lib/x86_64-linux-gnu/sasl2/libntlm.so.2.0.25
+  /usr/lib/x86_64-linux-gnu/sasl2/libscram.so.2.0.25
+  /usr/lib/python3.10/lib-dynload/_ssl.cpython-310-x86_64-linux-gnu.so
+  /usr/lib/python3.10/lib-dynload/_hashlib.cpython-310-x86_64-linux-gnu.so
+```
+
+</details>
 
 ## Scanning
 
@@ -152,7 +248,6 @@ Import a VMDK, IMG, RAW, QCOW2, or compressed disk image as a Docker image:
 ```sh
 vera import-image /path/to/image.vmdk image-name
 ```
-
 The script requires `virt-tar-out` for VMDK/IMG images and may need Docker
 privileges to complete the import.
 
@@ -161,6 +256,12 @@ privileges to complete the import.
 Update both the CVE List V5 and Android vulnerability database:
 ```sh
 vera update  # alias: vera u
+```
+
+Resolve missing scores in a report file or directory:
+```sh
+vera resolve out/
+vera resolve out/report.json --allow-local no
 ```
 
 Connect an Android device or start an emulator, then run:
@@ -188,10 +289,10 @@ vera inspect android/32/raw.vanir.json -A
 # Combine the default report with another scanner
 vera inspect android/32 --cbt
 
-# Search for likely online exploits
+# Search for online exploits/poc (can take a moment)
 vera inspect android/32 --exploit
 
-# Exclude findings by category
+# Exclude findings
 vera inspect android/32 --filter-out=dos,stdlib
 
 # Sort by EPSS
@@ -204,7 +305,7 @@ vera inspect --help
 Inspect a specific CVE:
 ```sh
 vera cve CVE-2022-35737
-vera cve CVE-2022-35737 description
+vera cve CVE-2022-35737 info
 vera cve CVE-2022-35737 score
 vera cve CVE-2022-35737 exploit
 ```
@@ -212,23 +313,6 @@ vera cve CVE-2022-35737 exploit
 Android Security Bulletin IDs are also supported:
 ```sh
 vera cve ASB-A-266433089
-```
-
-## Analysis
-
-### Check function usage
-
-Check whether a function is present in a static-linked binary or library:
-```sh
-vera search-symbol EVP_PKEY_decrypt
-```
-
-Dynamic linking and copied runtime code are not detected by this check.
-
-### Check package changelogs
-
-```sh
-vera changelog ubuntu:20.04 openssl CVE-2024-2511
 ```
 
 ## Testing
@@ -260,6 +344,23 @@ When reporting a security issue or a potentially unsafe finding, include:
 - OS, package, or container image
 - Scanner and command used
 - Relevant logs or sanitized output
+
+## Citation
+
+If our paper or this code is useful for your research, please cite our paper:
+
+```bibtex
+@article{simon2026monitoring,
+	author={Simon, Dimitri and Hammi, Badis and Garcia-Alfaro, Joaquin and Debar, Hervé},
+	journal={IEEE Internet of Things Journal},
+	title={Monitoring Vulnerabilities in Next-Generation Automotive Operating Systems},
+	year={2026},
+	volume={13},
+	number={20},
+	pages={46299-46317},
+	doi={10.1109/JIOT.2026.3711962}
+}
+```
 
 ## License
 
