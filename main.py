@@ -97,9 +97,8 @@ def update_vulnerability_databases() -> int:
 		ANDROID_VULNERABILITY_ARCHIVE,
 	)
 	if cve_success:
-		pass
-		# cves_init(DEFAULT_START_YEAR, False, True)
-		# oprint("CVEs formatted successfully")
+		cves_init(DEFAULT_START_YEAR, False, True)
+		oprint("CVEs formatted successfully")
 	if not cve_success or not android_success:
 		return 1
 	return 0
@@ -195,6 +194,25 @@ def main():
 	)
 	help_parser.set_defaults(COMMAND_ACTION="help")
 
+	resolve_parser = commands.add_parser(
+		"resolve",
+		help="Resolve unknown CVSS, EPSS, percentile, and KEV scores",
+		add_help=False,
+	)
+	resolve_parser.add_argument(
+		"PATH",
+		help="JSON file or directory to resolve",
+	)
+	resolve_parser.add_argument(
+		"--allow-local",
+		type=str.lower,
+		choices=("yes", "no", "only"),
+		default="yes",
+		dest="ALLOW_LOCAL",
+		help="Local and remote lookup policy: yes, no, or only",
+	)
+	resolve_parser.set_defaults(COMMAND_ACTION="resolve")
+
 	parse_parser = commands.add_parser("parse", help="Parse reports and CVE data", add_help=False)
 	parse_commands = parse_parser.add_subparsers(
 		title="\x1b[4;36mParse\x1b[0m",
@@ -277,6 +295,10 @@ def main():
 
 		if getattr(args, "COMMAND_ACTION", None) == "update":
 			return update_vulnerability_databases()
+
+		if getattr(args, "COMMAND_ACTION", None) == "resolve":
+			result = resolve_unknown_scores(args.PATH, args.ALLOW_LOCAL)
+			return 0 if result is not False else 1
 
 		if args.COMMAND == "scan" and args.SCANNER:
 			return run_script_command("scan", [args.SCANNER, *args.SOURCE])

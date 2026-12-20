@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vera-cve-tools"
-version = "0.1.2"
+version = "0.2.1"
 authors = [{ name = "Dimitri Simon" }]
 license = { file = "LICENSE" }
 description = "CVE scanning, analysis and prioritization"
@@ -48,7 +48,8 @@ keywords = [
 	"vulnerability-analysis",
 	"vulnerability-assessment",
 	"vulnerability-management",
-	"vulnerability-scanner",
+	"reverse-engineering",
+	"reverse-engineering-tools",
 	"yocto"
 ]
 

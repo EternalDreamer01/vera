@@ -512,7 +512,7 @@ $result_cbt"
 		result_cbt=
 		print_overview
 	else
-		echo "$result" | column -ts : -c 3 | sort -k1,1 -n -t' ' | "$PROJECT_ROOT/src/parser/utils/score-colour.sed"
+		echo -e "CVSS:EPSS:Product:Ecosystem:ID:Cat.:PoC:KEV\n$result" | column -ts : -c 3 | sort -k1,1 -n -t' ' | "$PROJECT_ROOT/src/parser/utils/score-colour.sed"
 	fi
 }
 

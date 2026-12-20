@@ -171,7 +171,7 @@ for image_name in "$@"; do
 			args="--distro"
 			exit 1
 		fi
-		grype "$image_name" -o json --file "$output_filepath"
+		grype "$image_name" --scope all-layers -o json --file "$output_filepath"
 	
 	elif [[ $scanner == "trivy" ]]; then
 		trivy image --scanners vuln -f json -o "$output_filepath" "$image_name"

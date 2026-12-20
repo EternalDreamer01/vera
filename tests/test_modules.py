@@ -97,6 +97,44 @@ class ResolveTests(unittest.TestCase):
 			with patch("src.resolve.get_grype_database", return_value={}):
 				resolve_unknown_scores(directory, "yes")
 
+	def test_resolve_missing_path_returns_false_before_loading_database(self):
+		with tempfile.TemporaryDirectory() as directory:
+			path = os.path.join(directory, "missing.json")
+			with patch("src.resolve.get_grype_database") as database:
+				self.assertFalse(resolve_unknown_scores(path, "yes"))
+			database.assert_not_called()
+
+	def test_resolve_unexpected_format_prompts_and_retries_after_compression(self):
+		with tempfile.TemporaryDirectory() as directory:
+			path = os.path.join(directory, "grype.json")
+			with open(path, "w", encoding="utf-8") as report:
+				json.dump({"matches": []}, report)
+			compressed = os.path.join(directory, "compressed.json")
+			def compress(file_path):
+				with open(file_path, "w", encoding="utf-8") as report:
+					json.dump([], report)
+				return True
+			with patch("src.resolve.get_grype_database", return_value={}):
+				self.assertTrue(resolve_unknown_scores(
+					path,
+					"yes",
+					input_func=lambda _prompt: "y",
+					compress_func=compress,
+				))
+
+	def test_resolve_unexpected_format_can_decline_compression(self):
+		with tempfile.TemporaryDirectory() as directory:
+			path = os.path.join(directory, "grype.json")
+			with open(path, "w", encoding="utf-8") as report:
+				json.dump({"matches": []}, report)
+			with patch("src.resolve.get_grype_database", return_value={}):
+				self.assertFalse(resolve_unknown_scores(
+					path,
+					"yes",
+					input_func=lambda _prompt: "n",
+					compress_func=lambda _path: True,
+				))
+
 
 class UtilityScriptTests(unittest.TestCase):
 	def load_module(self, path):

@@ -11,6 +11,36 @@ from unittest.mock import Mock, patch
 
 
 class CLITests(unittest.TestCase):
+	def test_resolve_command_forwards_path_and_allow_local(self):
+		import main
+		for argv, path, allow_local in (
+			(["vera", "resolve", "out/report.json"], "out/report.json", "yes"),
+			(["vera", "resolve", "out", "--allow-local", "no"], "out", "no"),
+			(["vera", "resolve", "out", "--allow-local", "only"], "out", "only"),
+		):
+			with self.subTest(argv=argv), \
+			     patch.object(sys, "argv", argv), \
+			     patch.object(main, "resolve_unknown_scores") as resolve:
+				self.assertEqual(main.main(), 0)
+				resolve.assert_called_once_with(path, allow_local)
+
+	def test_resolve_command_validates_arguments(self):
+		import main
+		for argv in (
+			["vera", "resolve"],
+			["vera", "resolve", "out", "--allow-local", "invalid"],
+		):
+			with self.subTest(argv=argv), patch.object(sys, "argv", argv):
+				with self.assertRaises(SystemExit) as raised:
+					main.main()
+				self.assertEqual(raised.exception.code, 2)
+
+	def test_resolve_command_returns_failure_when_resolution_fails(self):
+		import main
+		with patch.object(sys, "argv", ["vera", "resolve", "missing.json"]), \
+		     patch.object(main, "resolve_unknown_scores", return_value=False):
+			self.assertEqual(main.main(), 1)
+
 	def test_all_parse_commands_and_aliases_are_forwarded(self):
 		import main
 		cases = (
@@ -203,12 +233,12 @@ class CLITests(unittest.TestCase):
 			     patch.object(main, "update_android_vulnerabilities", return_value=True) as android_update, \
 			     patch.object(main, "cves_init") as format_cves:
 				self.assertEqual(main.main(), 0)
-		cve_update.assert_called_once_with(main.CVE_SUBMODULE_URL, main.CVE_SUBMODULE_PATH)
-		android_update.assert_called_once_with(
-			main.ANDROID_VULNERABILITY_URL,
-			main.ANDROID_VULNERABILITY_ARCHIVE,
-		)
-		format_cves.assert_called_once()
+				cve_update.assert_called_once_with(main.CVE_SUBMODULE_URL, main.CVE_SUBMODULE_PATH)
+				android_update.assert_called_once_with(
+					main.ANDROID_VULNERABILITY_URL,
+					main.ANDROID_VULNERABILITY_ARCHIVE,
+				)
+				format_cves.assert_called_once()
 
 	def test_positional_scanner_is_forwarded(self):
 		import main

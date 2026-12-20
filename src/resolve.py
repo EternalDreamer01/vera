@@ -1,5 +1,7 @@
 
 import json, os
+import subprocess
+import tempfile
 from pathlib import Path
 from .utils import *
 from rich.progress import Progress, BarColumn, TimeRemainingColumn, TextColumn
@@ -105,7 +107,65 @@ def get_grype_database() -> dict[tuple[str, float]]:
 
 	return cve_data
 
-def resolve_unknown_scores(path: str, allow_local: str):
+class UnexpectedResolveFormat(Exception):
+	pass
+
+
+def compress_report_file(file_path: str) -> bool:
+	project_root = Path(__file__).resolve().parent.parent
+	compress_script = project_root / "src" / "parser" / "compress.sh"
+	file_path = Path(file_path)
+	fd, temporary_path = tempfile.mkstemp(
+		prefix=f".{file_path.name}.",
+		suffix=".tmp",
+		dir=str(file_path.parent),
+	)
+	os.close(fd)
+	try:
+		with open(temporary_path, "wb") as output:
+			result = subprocess.run(
+				["bash", str(compress_script), str(file_path)],
+				stdout=output,
+				stderr=subprocess.PIPE,
+			)
+		if result.returncode != 0:
+			eprint(result.stderr.decode("utf-8", errors="replace").strip()
+				or f"Unable to compress '{file_path}'.")
+			return False
+		with open(temporary_path, "r", encoding="utf-8") as compressed:
+			json.load(compressed)
+		os.replace(temporary_path, file_path)
+		oprint(f"  compressed {file_path}")
+		return True
+	except (json.JSONDecodeError, OSError) as error:
+		eprint(f"Unable to compress '{file_path}': {error}")
+		return False
+	finally:
+		if os.path.exists(temporary_path):
+			os.unlink(temporary_path)
+
+
+def resolve_unknown_scores(path: str, allow_local: str,
+						  input_func=input, compress_func=compress_report_file):
+	input_path = Path(path).expanduser()
+	if not input_path.exists():
+		eprint(f"Path not found: {input_path}")
+		return False
+
+	if input_path.is_dir():
+		json_files = sorted(
+			file_path for file_path in input_path.rglob("*.json")
+			if file_path.is_file()
+		)
+		if not json_files:
+			eprint(f"No JSON files found in: {input_path}")
+			return False
+	else:
+		if not input_path.is_file():
+			eprint(f"Path is not a file or directory: {input_path}")
+			return False
+		json_files = [input_path]
+
 	cache_cve = get_grype_database()
 	def add_cve(cve_id: str, update: dict):
 		if cve_id not in cache_cve:
@@ -123,10 +183,9 @@ def resolve_unknown_scores(path: str, allow_local: str):
 		data = []
 		with open(file_path, "r", encoding="utf-8") as f:
 			data = json.load(f)
-		
-		if not isinstance(data, list) and any((not isinstance(data[i], str)) for i in data):
-			eprint(f"Unexpected format for file '{file_path}'. Skipped.")
-			return
+
+		if not isinstance(data, list) or any(not isinstance(item, dict) for item in data):
+			raise UnexpectedResolveFormat(file_path)
 
 		modified = 0
 		not_found = 0
@@ -258,22 +317,41 @@ def resolve_unknown_scores(path: str, allow_local: str):
 		else:
 			iprint(f"  no score found, nothing to update")
 
-	if os.path.isdir(path):
-		json_dir = Path(path)
-		json_files = json_dir.rglob("*.json")
-		for file_path in json_files:
-			try:
-				resolve_unknown_score_file(file_path)
-			except KeyboardInterrupt:
-				print()
-				iprint("Abort.")
-				return
-
-			except json.JSONDecodeError as e:
-				eprint(f"Skipping {file_path}, invalid JSON: {e}")
-
-	else:
+	resolved_all = True
+	for file_path in json_files:
 		try:
-			resolve_unknown_score_file(path)
+			resolve_unknown_score_file(str(file_path))
+		except KeyboardInterrupt:
+			print()
+			iprint("Abort.")
+			return False
+		except UnexpectedResolveFormat as error:
+			eprint(f"Unexpected format for file '{error}'.")
+			try:
+				answer = input_func(
+					f"Run 'vera compress {error}' and retry resolve? [Y/n] "
+				).strip().lower()
+			except EOFError:
+				answer = "n"
+			if answer in ("", "y", "yes"):
+				if compress_func(str(error)):
+					try:
+						resolve_unknown_score_file(str(error))
+					except UnexpectedResolveFormat:
+						eprint(f"Unexpected format remains for file '{error}'. Skipped.")
+						resolved_all = False
+					except json.JSONDecodeError as compress_error:
+						eprint(f"Invalid JSON after compression: {compress_error}")
+						resolved_all = False
+				else:
+					resolved_all = False
+			else:
+				iprint("Compression declined.")
+				resolved_all = False
 		except json.JSONDecodeError as e:
-			eprint(f"Invalid JSON: {e}")
+			eprint(f"Skipping {file_path}, invalid JSON: {e}")
+			resolved_all = False
+		except OSError as e:
+			eprint(f"Cannot read {file_path}: {e}")
+			resolved_all = False
+	return resolved_all
