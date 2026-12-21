@@ -22,7 +22,7 @@ VERA isn't designed to completely replace other tools, it is designed to complem
 - Filter findings by CVSS, EPSS, CISA KEV, attack type, product, or package.
 - Resolve CVE and package information without repeatedly querying remote APIs.
 - Search CVEs in Android, Linux, containers, and VxWorks/ROS 2 environments.
-- Check whether a package or function appears in a binary or library.
+- Check whether a symbole/function is present on the system, and if it is actually used by any binary/library
 
 ## Responsible use
 
@@ -168,12 +168,12 @@ Found: 2 potential exploit(s) for CVE-2024-1234
 ```
 
 ### Analysis
-Analysis is to ensure a CVE presence, with the following steps:
-- Ensure it hasn't been patched through changelog lookup
+Analysis primarily aims to ensure a CVE presence and usage any binary/library, with the following steps:
+1. Ensure it hasn't been patched through changelog lookup
 	- Skippable if you used a scanner with tracking mechanism capabilities (e.g, Grype, Trivy, OSV)
-- Verify the vulnerable symbol/function presence on the system, and get its location if it exists
+2. Verify the vulnerable symbol/function presence on the system, and get its location if it exists
 	- You shall see the CVE information to know the vulnerable symbol/function
-- Search the callers of the vulnerable symbol/function. Doing so, the script `vera search-callers` will:
+3. Search the callers of the vulnerable symbol/function. Doing so, the script `vera search-callers` will:
 	1. Perform a reverse recursive call graph, to determine all the symbols/functions that call the vulnerable symbol/function. Configurable with `--depth` (default to unlimited)
 	2. Find and return all the files that use any of the symbols/functions found previously. Configurable with `-d/--directory` (default to /usr/bin and /boot), `-t/--text-only` to check text files only
 
