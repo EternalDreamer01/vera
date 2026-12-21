@@ -19,7 +19,10 @@ usage() {
 	echo "Usage: $(basename "$0") [option] FILE" >&2
 }
 
-default_resultfile="$(realpath "${VERA_WORKSPACE:-$(dirname "$0")/../..}/out/os")"
+VERA_WORKSPACE="${VERA_WORKSPACE:-$HOME/.vera}"
+INSPECTIGNORE_DIRECTORY="$VERA_WORKSPACE/inspectignore"
+mkdir -p "$INSPECTIGNORE_DIRECTORY"
+default_resultfile="$VERA_WORKSPACE/out/os"
 resultfile="$default_resultfile"
 result=
 result_cbt=
@@ -35,8 +38,8 @@ parse_args() {
 		if [[ "$resultfile" == *:* ]]; then
 			resultfile="${resultfile/:/\/}"
 		fi
-		if [ -e "out/os/$resultfile" ]; then
-			resultfile="out/os/$resultfile"
+		if [ -e "$VERA_WORKSPACE/out/os/$resultfile" ]; then
+			resultfile="$VERA_WORKSPACE/out/os/$resultfile"
 		fi
 	fi
 
@@ -431,7 +434,7 @@ if $help; then
 	echo "  -   None found"
 	echo "      Unknown"
 	echo
-	echo "Exclude all CVEs from any file in the directory 'inspectignore'"
+	echo "Exclude all CVEs using files from '$INSPECTIGNORE_DIRECTORY'"
 	echo "  # comment allowed"
 
 	exit 0
@@ -694,7 +697,7 @@ result="$("$PROJECT_ROOT/src/parser/utils/read-report.sh" "$resultfile" --filter
 
 if ! [ "$no_ignore_dir" = true ]; then
 	# echo "Ignoring ! $no_ignore_dir"
-	ignore="$(eval cat "$PROJECT_ROOT/inspectignore/*" 2> /dev/null | cut '-d#' -f1  | sed -Ez 's/\s*\n\s*/|/g; s/^\||\|$//g' | xargs)"
+	ignore="$(eval cat "$INSPECTIGNORE_DIRECTORY/"* 2> /dev/null | cut '-d#' -f1  | sed -Ez 's/\s*\n\s*/|/g; s/^\||\|$//g' | xargs)"
 	# echo "$ignore"
 
 	if [ -n "$ignore" ]; then

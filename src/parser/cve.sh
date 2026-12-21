@@ -91,7 +91,10 @@ get_epss() {
 
 
 PROJECT_ROOT="$(realpath "$(dirname "$0")/../..")"
-ANDROID_VULNERABILITY_ARCHIVE="${ANDROID_VULNERABILITY_ARCHIVE:-${VERA_WORKSPACE:-$PROJECT_ROOT}/android.zip}"
+VERA_WORKSPACE="${VERA_WORKSPACE:-$HOME/.vera}"
+ANDROID_VULNERABILITY_ARCHIVE="${ANDROID_VULNERABILITY_ARCHIVE:-$VERA_WORKSPACE/android.zip}"
+EXPLOIT_DIRECTORY="$VERA_WORKSPACE/exploit"
+mkdir -p "$EXPLOIT_DIRECTORY"
 
 if [[ "$path" == "d" || "$path" == "desc" || "$path" == "description" ]]; then
 	if [[ "$cveId" != CVE-* ]]; then
@@ -116,7 +119,7 @@ elif [[ "$path" == "e" || "$path" == "exploit" ]]; then
 
 	if [[ "$exploit_option" == "i" || "$exploit_option" == "import" ]]; then
 		echo
-		check_exploits="$(find exploit -maxdepth 2 -name "$cveId")"
+		check_exploits="$(find "$EXPLOIT_DIRECTORY" -maxdepth 2 -name "$cveId")"
 		
 		if [ -n "$check_exploits" ]; then
 			echo "Exploit already imported:"
@@ -146,9 +149,9 @@ elif [[ "$path" == "e" || "$path" == "exploit" ]]; then
 			fi
 
 			while true; do
-				read -p "Import $exploit_repo_text into 'exploit/$product$cveId' ? [Yn] " yn
+				read -p "Import $exploit_repo_text into '$EXPLOIT_DIRECTORY/$product$cveId' ? [Yn] " yn
 				case $yn in
-					[Yy]* ) git clone "$exploit_repo_link" "exploit/$product$cveId"; break;;
+					[Yy]* ) git clone "$exploit_repo_link" "$EXPLOIT_DIRECTORY/$product$cveId"; break;;
 					[Nn]* ) echo "Aborted.";;
 					* );;
 				esac
@@ -326,5 +329,5 @@ else
 # echo "CVE Prefix: $cve_prefix"
 
 	# echo "$args"
-	jq "$path" $args "$(realpath "${CVELIST_DIRECTORY:-${VERA_WORKSPACE:-$(dirname "$0")/../..}/cvelistV5}/cves/$year/${cve_prefix}xxx/CVE-$year-$num.json")"
+	jq "$path" $args "$(realpath "${CVELIST_DIRECTORY:-$VERA_WORKSPACE/cvelistV5}/cves/$year/${cve_prefix}xxx/CVE-$year-$num.json")"
 fi

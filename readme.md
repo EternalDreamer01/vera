@@ -50,6 +50,7 @@ Additional tools required by some features:
 | Android scanning | [Android studio/ADB](https://developer.android.com/studio) |
 | Disk-image import | `virt-tar-out` (`libguestfs-tools`) |
 | JSON parsing and HTTP response parsing | `jq` |
+| Android app analysis | [Frida](https://github.com/frida/frida) |
 
 ## Installation
 
@@ -78,8 +79,18 @@ vera update # pull/update cvelistV5 and Android vulnerabilities
 
 When installing VERA as a Python package, `cvelistV5` is not bundled in the wheel.
 Initialize or refresh it with `vera update`, or set `CVELIST_DIRECTORY` to an existing
-`cvelistV5` checkout. If `VERA_WORKSPACE` is set, VERA uses
-`$VERA_WORKSPACE/cvelistV5` by default.
+`cvelistV5` checkout. VERA uses `$HOME/.vera` as its default workspace.
+Set `VERA_WORKSPACE` to override it. CVE data is stored under
+`$VERA_WORKSPACE/cvelistV5`, and the Android vulnerability archive under
+`$VERA_WORKSPACE/android.zip`.
+Ignore files are under `$VERA_WORKSPACE/inspectignore`, and downloaded or
+imported exploits are under `$VERA_WORKSPACE/exploit`.
+
+Open the ignore directory or edit a file:
+```sh
+vera ignore
+vera ignore custom.conf
+```
 
 <details>
   <summary style="cursor:pointer;"><b>Optional tools</b></summary>
@@ -99,7 +110,7 @@ sudo apt-get install -y trivy
 go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest
 ```
 
-Optional Bash and Zsh completion:
+Optional autocompletion:
 ```sh
 # Bash
 echo "source $PWD/src/autocompletion.sh" >> ~/.bashrc
@@ -123,7 +134,9 @@ vera scan <scanner> <container>
 vera scan grype ubuntu:22.04
 vera scan cbt # default to Android emulator scanning
 ```
-Results are stored under `out/os/<OS>/<VERSION>/`
+Results are stored under
+`$HOME/.vera/out/os/<OS>/<VERSION>/` by default, or under
+`$VERA_WORKSPACE/out/os/<OS>/<VERSION>/` when `VERA_WORKSPACE` is set.
 
 ### Inspect reports
 
@@ -168,14 +181,16 @@ Found: 2 potential exploit(s) for CVE-2024-1234
 ```
 
 ### Analysis
-Analysis primarily aims to ensure a CVE presence and usage any binary/library, with the following steps:
-1. Ensure it hasn't been patched through changelog lookup
+Analysis primarily aims to ensure a CVE presence and usage in any binary/library, with the following steps:
+1. **Ensure it hasn't been patched through changelog lookup**
 	- Skippable if you used a scanner with tracking mechanism capabilities (e.g, Grype, Trivy, OSV)
-2. Verify the vulnerable symbol/function presence on the system, and get its location if it exists
+2. **Verify the vulnerable symbol/function presence on the system, and get its location if it exists**
 	- You shall see the CVE information to know the vulnerable symbol/function
-3. Search the callers of the vulnerable symbol/function. Doing so, the script `vera search-callers` will:
+3. **Search the callers of the vulnerable symbol/function**. Doing so, the script `vera search-callers` will:
 	1. Perform a reverse recursive call graph, to determine all the symbols/functions that call the vulnerable symbol/function. Configurable with `--depth` (default to unlimited)
 	2. Find and return all the files that use any of the symbols/functions found previously. Configurable with `-d/--directory` (default to /usr/bin and /boot), `-t/--text-only` to check text files only
+<!-- 4. (Android only) **Identify precisely how/when the vulnerable function is called** -->
+
 
 <details>
   <summary style="cursor:pointer;"><b>Example:</b></summary>
@@ -244,9 +259,10 @@ vera scan osv ubuntu:22.04
 
 ### Disk images
 
-Import a VMDK, IMG, RAW, QCOW2, or compressed disk image as a Docker image:
+Import a VMDK, IMG, RAW, QCOW2, or compressed disk image (ZIP, TAR, XZ, GZ) as a Docker image:
 ```sh
-vera import-image /path/to/image.vmdk image-name
+vera import-image /path/to/image.{vmdk,raw,qcow2,img} image-name
+vera import-image /path/to/image.vmdk.xz image-name
 ```
 The script requires `virt-tar-out` for VMDK/IMG images and may need Docker
 privileges to complete the import.
@@ -275,7 +291,7 @@ The Android path uses ADB and may request root access.
 
 The default report path is:
 ```text
-out/os/<OS>/<VERSION>/<STATE>.<SCANNER>.json
+$HOME/.vera/out/os/<OS>/<VERSION>/<STATE>.<SCANNER>.json
 ```
 
 Common inspection commands:

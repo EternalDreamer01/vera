@@ -18,6 +18,7 @@ import os
 import argparse
 import argcomplete
 import traceback
+import shlex
 from dask import compute
 import json
 import subprocess
@@ -81,9 +82,11 @@ def run_script_command(command: str, arguments: list[str]) -> int:
 		print(f"Error: script not found: {script}", file=sys.stderr)
 		return 1
 	try:
+		environment = os.environ.copy()
+		environment.setdefault("VERA_WORKSPACE", str(Path.home() / ".vera"))
 		return subprocess.run(
 			["bash", str(script), *arguments],
-			env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
+			env=environment,
 		).returncode
 	except OSError as error:
 		print(f"Error running {script_name}: {error}", file=sys.stderr)
@@ -97,16 +100,53 @@ def update_vulnerability_databases() -> int:
 		ANDROID_VULNERABILITY_ARCHIVE,
 	)
 	if cve_success:
-		cves_init(DEFAULT_START_YEAR, False, True)
-		oprint("CVEs formatted successfully")
+		pass
 	if not cve_success or not android_success:
 		return 1
 	return 0
 
 
+def open_ignore_directory(file_name: str | None = None) -> int:
+	ignore_dir = Path(resolve_vera_workspace()) / "inspectignore"
+	ignore_dir.mkdir(parents=True, exist_ok=True)
+	target = ignore_dir
+	if file_name:
+		target = (ignore_dir / file_name).resolve()
+		try:
+			target.relative_to(ignore_dir.resolve())
+		except ValueError:
+			print("Error: ignore files must remain inside the inspectignore directory", file=sys.stderr)
+			return 1
+		target.parent.mkdir(parents=True, exist_ok=True)
+		target.touch(exist_ok=True)
+
+		editor = os.getenv("EDITOR") or os.getenv("VISUAL")
+		if not editor:
+			print(f"Error: set EDITOR or VISUAL to edit {target}", file=sys.stderr)
+			return 1
+		try:
+			return subprocess.run([*shlex.split(editor), str(target)]).returncode
+		except OSError as error:
+			print(f"Error opening {target}: {error}", file=sys.stderr)
+			return 1
+
+	try:
+		if sys.platform == "darwin":
+			return subprocess.run(["open", str(target)]).returncode
+		if os.name == "nt":
+			return subprocess.run(["explorer", str(target)]).returncode
+		return subprocess.run(["xdg-open", str(target)]).returncode
+	except OSError as error:
+		print(f"Error opening {target}: {error}", file=sys.stderr)
+		return 1
+
+
 def main():
 	if len(sys.argv) > 1 and sys.argv[1] in ("update", "u"):
 		return update_vulnerability_databases()
+
+	if len(sys.argv) > 1 and sys.argv[1] in ("ignore",):
+		return open_ignore_directory(sys.argv[2] if len(sys.argv) > 2 else None)
 
 	if len(sys.argv) > 1 and sys.argv[1] in PARSE_DIRECT_COMMANDS:
 		command = PARSE_ALIASES.get(sys.argv[1], sys.argv[1])
@@ -165,6 +205,9 @@ def main():
 		epilog="""\x1b[1;4;36mParse\x1b[0m:
   inspect, cve, search, compress
 
+\x1b[1;4;36mWorkspace\x1b[0m:
+  ignore
+
 \x1b[1;4;36mAnalyse\x1b[0m:
   adb-maps, adb-ps-search, adb-trace, search-callers, search-symbol,
   changelog, search-sxid, selinux, users
@@ -185,6 +228,13 @@ def main():
 		add_help=False,
 	)
 	update_parser.set_defaults(COMMAND_ACTION="update")
+
+	ignore_parser = commands.add_parser(
+		"ignore",
+		help="Open or edit the inspection ignore directory",
+		add_help=False,
+	)
+	ignore_parser.add_argument("file", nargs="?", help="Ignore file to edit")
 
 	help_parser = commands.add_parser(
 		"help",
@@ -271,8 +321,12 @@ def main():
 		scanner_parser = scan_commands.add_parser(scanner, help=f"Scan with {scanner}")
 		scanner_parser.add_argument("SOURCE", nargs="*", help="Images or sources to scan")
 
-	for shell_command in ("run", "import-image"):
-		shell_parser = commands.add_parser(shell_command, help=f"Run {shell_command}", add_help=False)
+	shell_command_help = {
+		"run": "Run container with mounted exploits",
+		"import-image": "Import a disk image (VMDK, RAW, QCOW2, IMG) (eventually uncompress ZIP, TAR, GZ, XZ)",
+	}
+	for shell_command, help_text in shell_command_help.items():
+		shell_parser = commands.add_parser(shell_command, help=help_text, add_help=False)
 		shell_parser.add_argument("arguments", nargs=argparse.REMAINDER)
 		shell_parser.set_defaults(SCRIPT=shell_command)
 

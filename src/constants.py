@@ -17,6 +17,7 @@
 
 from dotenv import load_dotenv
 import os
+import shutil
 from pathlib import Path
 
 load_dotenv()
@@ -36,6 +37,52 @@ DEFAULT_TEST_OUTPUT_FILE = os.getenv("DEFAULT_TEST_OUTPUT_FILE")
 IMPERFECT_MATCH_VERSION_MARGIN = float(os.getenv("IMPERFECT_MATCH_VERSION_MARGIN", "0.8"))
 
 
+def resolve_vera_workspace():
+    configured = os.getenv("VERA_WORKSPACE")
+    if configured:
+        return str(Path(configured).expanduser())
+    return str(Path.home() / ".vera")
+
+
+def resolve_inspectignore_directory():
+    return str(Path(resolve_vera_workspace()) / "inspectignore")
+
+
+def resolve_exploit_directory():
+    return str(Path(resolve_vera_workspace()) / "exploit")
+
+
+def ensure_vera_directories():
+    workspace = Path(resolve_vera_workspace())
+    inspectignore = workspace / "inspectignore"
+    exploit = workspace / "exploit"
+    inspectignore.mkdir(parents=True, exist_ok=True)
+    exploit.mkdir(parents=True, exist_ok=True)
+
+    project_root = Path(__file__).resolve().parent.parent
+    source_inspectignore = project_root / "inspectignore"
+    source_exploit = project_root / "exploit"
+    if source_inspectignore.is_dir():
+        for source in source_inspectignore.iterdir():
+            destination = inspectignore / source.name
+            if not destination.exists():
+                if source.is_dir():
+                    shutil.copytree(source, destination)
+                else:
+                    shutil.copy2(source, destination)
+    if source_exploit.is_dir():
+        for source in source_exploit.iterdir():
+            destination = exploit / source.name
+            if not destination.exists():
+                if source.is_dir():
+                    shutil.copytree(source, destination)
+                else:
+                    shutil.copy2(source, destination)
+
+
+ensure_vera_directories()
+
+
 def resolve_cvelist_directory():
     configured = os.getenv("CVELIST_DIRECTORY")
     if configured:
@@ -45,20 +92,25 @@ def resolve_cvelist_directory():
     if submodule:
         return str(Path(submodule).expanduser())
 
-    workspace = os.getenv("VERA_WORKSPACE")
-    if workspace:
-        return str(Path(workspace).expanduser() / "cvelistV5")
-
-    return str(Path.cwd() / "cvelistV5")
+    workspace = resolve_vera_workspace()
+    return str(Path(workspace) / "cvelistV5")
 
 
 CVELIST_DIRECTORY = resolve_cvelist_directory()
 if CVE_SUBMODULE_PATH is None:
     CVE_SUBMODULE_PATH = CVELIST_DIRECTORY
-ANDROID_VULNERABILITY_ARCHIVE = os.getenv(
-    "ANDROID_VULNERABILITY_ARCHIVE",
-    str(Path(os.getenv("VERA_WORKSPACE", os.getcwd())).expanduser() / "android.zip"),
-)
+
+
+def resolve_android_vulnerability_archive():
+    configured = os.getenv("ANDROID_VULNERABILITY_ARCHIVE")
+    if configured:
+        return str(Path(configured).expanduser())
+
+    workspace = resolve_vera_workspace()
+    return str(Path(workspace) / "android.zip")
+
+
+ANDROID_VULNERABILITY_ARCHIVE = resolve_android_vulnerability_archive()
 IGNORED_PREFIX = r"^(python3?|(ros|linux|golang|r|ruby)-[a-z]+)-|(nvidia|microsoft)(\s+|-)"
 SLIGHT_FORMAT = r"-|_|\&| "
 DEFAULT_OUT = "out.json"

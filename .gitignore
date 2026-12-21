@@ -81,3 +81,5 @@ cves.json
 dist/
 *.egg-info/
 build/
+exploit/
+inspectignore/

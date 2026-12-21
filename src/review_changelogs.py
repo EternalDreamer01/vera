@@ -58,10 +58,13 @@ def review_changelogs(path: str):
 	image = path
 	if image.startswith("./"):
 		path = path[2:]
-	if image.startswith("out/os/") or image.startswith("out/fw/"):
-		image = image[7:]
-	elif image.startswith("out/"):
-		image = image[4:]
+	for report_root in ("/out/os/", "/out/fw/", "out/os/", "out/fw/"):
+		if report_root in image:
+			image = image.split(report_root, 1)[1]
+			break
+	else:
+		if image.startswith("out/"):
+			image = image[4:]
 
 	image = rreplace(image, os.sep, ':', 1)
 

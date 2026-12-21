@@ -80,6 +80,34 @@ class ConstantsAndArgumentTests(unittest.TestCase):
 					os.path.join(directory, "cvelistV5"),
 				)
 
+	def test_resolve_android_vulnerability_archive(self):
+		from src.constants import resolve_android_vulnerability_archive
+		with tempfile.TemporaryDirectory() as directory:
+			with patch.dict(os.environ, {"VERA_WORKSPACE": directory}, clear=False):
+				os.environ.pop("ANDROID_VULNERABILITY_ARCHIVE", None)
+				self.assertEqual(
+					resolve_android_vulnerability_archive(),
+					os.path.join(directory, "android.zip"),
+				)
+
+	def test_default_vera_workspace_is_in_home_directory(self):
+		from src.constants import resolve_vera_workspace
+		with patch.dict(os.environ, {}, clear=True):
+			self.assertEqual(resolve_vera_workspace(), os.path.expanduser("~/.vera"))
+
+	def test_workspace_has_ignore_and_exploit_directories(self):
+		from src.constants import resolve_inspectignore_directory, resolve_exploit_directory
+		with tempfile.TemporaryDirectory() as directory:
+			with patch.dict(os.environ, {"VERA_WORKSPACE": directory}, clear=False):
+				self.assertEqual(
+					resolve_inspectignore_directory(),
+					os.path.join(directory, "inspectignore"),
+				)
+				self.assertEqual(
+					resolve_exploit_directory(),
+					os.path.join(directory, "exploit"),
+				)
+
 	def test_arg_enums_and_update_action(self):
 		parser = argparse.ArgumentParser()
 		namespace = argparse.Namespace()

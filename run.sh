@@ -48,12 +48,16 @@ if [[ "${image_name: -6}" == ".qcow2" ]]; then
 
 else
 	SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
-	exploit_dir="$SCRIPT_DIR/exploit"
+	VERA_WORKSPACE="${VERA_WORKSPACE:-$HOME/.vera}"
+	exploit_dir="$VERA_WORKSPACE/exploit"
 	if [ ! -d "$exploit_dir" ]; then
-		exploit_dir="$PWD/exploit"
+		mkdir -p "$exploit_dir"
+	fi
+	if [ -z "$(find "$exploit_dir" -mindepth 1 -print -quit)" ] && [ -d "$SCRIPT_DIR/exploit" ]; then
+		cp -a "$SCRIPT_DIR/exploit/." "$exploit_dir/"
 	fi
 	if [ ! -d "$exploit_dir" ]; then
-		echo "Error: exploit directory not found in the working directory" >&2
+		echo "Error: exploit directory not found at '$exploit_dir'" >&2
 		exit 1
 	fi
 

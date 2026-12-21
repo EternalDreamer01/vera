@@ -96,10 +96,14 @@ case "$option" in
 		fi
 		;;
 	adb-import-exploits|aie)
-		adb push exploits /data/local/
+		VERA_WORKSPACE="${VERA_WORKSPACE:-$HOME/.vera}"
+		mkdir -p "$VERA_WORKSPACE/exploit"
+		adb push "$VERA_WORKSPACE/exploit" /data/local/
 		;;
 	serve)
-		server_root="${1:-exploit/}"
+		VERA_WORKSPACE="${VERA_WORKSPACE:-$HOME/.vera}"
+		server_root="${1:-$VERA_WORKSPACE/exploit}"
+		mkdir -p "$server_root"
 		ip -4 -br --color=always a
 		echo
 		echo "root is at '$server_root'"

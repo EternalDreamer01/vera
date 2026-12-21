@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vera-cve-tools"
-version = "0.2.1"
+version = "0.3.0"
 authors = [{ name = "Dimitri Simon" }]
 license = { file = "LICENSE" }
 description = "CVE scanning, analysis and prioritization"

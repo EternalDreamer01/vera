@@ -66,7 +66,8 @@ case "$option" in
 		if [ -z "$1" ]; then
 			echo "Error: Product missing" >&2
 		fi
-		grep --color=auto -rni "$@" "$(realpath "${CVELIST_DIRECTORY:-${VERA_WORKSPACE:-$(dirname "$0")}/cvelistV5}/cves/")"
+		VERA_WORKSPACE="${VERA_WORKSPACE:-$HOME/.vera}"
+		grep --color=auto -rni "$@" "$(realpath "${CVELIST_DIRECTORY:-$VERA_WORKSPACE/cvelistV5}/cves/")"
 		;;
 	help|h|"")
 		usage

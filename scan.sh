@@ -44,6 +44,8 @@ exec_cbt() {
 	fi
 }
 
+VERA_WORKSPACE="${VERA_WORKSPACE:-$HOME/.vera}"
+
 if [[ -z $scanner ]]; then
 	echo "Usage: $0 SCANNER IMAGE..." >&2
 	echo "Available scanners: cbt, osv, grype, trivy" >&2
@@ -100,7 +102,7 @@ elif [[ $scanner == "cbt" && -z "$2" || "$2" == "-e" || "$2" == "--emulator" ]];
 	# 	done
 	# ' sh '{}' +
 
-	out_dir="out/os/$devname"
+	out_dir="$VERA_WORKSPACE/out/os/$devname"
 	mkdir -p "$out_dir"
 	exec_cbt "$scan_dir" --exploits --metrics -f json -o "$out_dir/raw.cbt.json"
 	exit 0
@@ -118,8 +120,10 @@ for image_name in "$@"; do
 		os_path="${os_path%-*}"
 	fi
 
-	echo "Output: out/os/$os_path/$basename.$scanner.json"
-	output_filepath="out/os/$os_path/$basename.$scanner.json"
+	output_dir="$VERA_WORKSPACE/out/os/$os_path"
+	echo "Output: $output_dir/$basename.$scanner.json"
+	output_filepath="$output_dir/$basename.$scanner.json"
+	mkdir -p "$output_dir"
 	# exit 1
 
 	if [[ $scanner == "cbt" ]]; then

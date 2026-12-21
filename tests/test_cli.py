@@ -230,15 +230,30 @@ class CLITests(unittest.TestCase):
 			with self.subTest(argv=argv), \
 			     patch.object(sys, "argv", argv), \
 			     patch.object(main, "revert_and_pull", return_value=True) as cve_update, \
-			     patch.object(main, "update_android_vulnerabilities", return_value=True) as android_update, \
-			     patch.object(main, "cves_init") as format_cves:
+			     patch.object(main, "update_android_vulnerabilities", return_value=True) as android_update:
 				self.assertEqual(main.main(), 0)
 				cve_update.assert_called_once_with(main.CVE_SUBMODULE_URL, main.CVE_SUBMODULE_PATH)
 				android_update.assert_called_once_with(
 					main.ANDROID_VULNERABILITY_URL,
 					main.ANDROID_VULNERABILITY_ARCHIVE,
 				)
-				format_cves.assert_called_once()
+
+	def test_ignore_opens_directory_and_editor(self):
+		import main
+		with tempfile.TemporaryDirectory() as directory:
+			with patch.dict(os.environ, {"VERA_WORKSPACE": directory, "EDITOR": "nano"}, clear=False), \
+			     patch.object(sys, "argv", ["vera", "ignore"]), \
+			     patch.object(main.subprocess, "run", return_value=Mock(returncode=0)) as run:
+				self.assertEqual(main.main(), 0)
+				run.assert_called_once_with(["xdg-open", str(Path(directory) / "inspectignore")])
+
+			with patch.dict(os.environ, {"VERA_WORKSPACE": directory, "EDITOR": "code --wait"}, clear=False), \
+			     patch.object(sys, "argv", ["vera", "ignore", "custom.conf"]), \
+			     patch.object(main.subprocess, "run", return_value=Mock(returncode=0)) as run:
+				self.assertEqual(main.main(), 0)
+				ignore_file = Path(directory) / "inspectignore" / "custom.conf"
+				run.assert_called_once_with(["code", "--wait", str(ignore_file)])
+				self.assertTrue(ignore_file.is_file())
 
 	def test_positional_scanner_is_forwarded(self):
 		import main
@@ -247,7 +262,20 @@ class CLITests(unittest.TestCase):
 			self.assertEqual(main.main(), 0)
 			run.assert_called_once_with(
 				["bash", str(Path(main.__file__).resolve().parent / "scan.sh"), "grype", "ubuntu:22.04"],
-				env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
+				env={**os.environ, "VERA_WORKSPACE": str(Path.home() / ".vera")},
+			)
+
+	def test_script_commands_preserve_configured_workspace(self):
+		import main
+		with tempfile.TemporaryDirectory() as directory, \
+		     patch.dict(os.environ, {"VERA_WORKSPACE": directory}), \
+		     patch.object(sys, "argv", ["vera", "scan", "grype"]), \
+		     patch.object(main.subprocess, "run", return_value=Mock(returncode=0)) as run:
+			self.assertEqual(main.main(), 0)
+			expected_env = os.environ.copy()
+			run.assert_called_once_with(
+				["bash", str(Path(main.__file__).resolve().parent / "scan.sh"), "grype"],
+				env=expected_env,
 			)
 
 	def test_parse_and_analyse_commands_are_forwarded(self):
@@ -275,7 +303,7 @@ class CLITests(unittest.TestCase):
 				expected_args = ["bash", expected_script, *script_arguments]
 				run.assert_called_once_with(
 					expected_args,
-					env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
+					env={**os.environ, "VERA_WORKSPACE": str(Path.home() / ".vera")},
 				)
 
 	def test_docker_scanner_option_is_disabled(self):
@@ -358,7 +386,7 @@ class CLITests(unittest.TestCase):
 				self.assertEqual(main.main(), 7)
 				run.assert_called_once_with(
 					["bash", str(root / f"{command}.sh"), "file name", "--flag"],
-					env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
+					env={**os.environ, "VERA_WORKSPACE": str(Path.home() / ".vera")},
 				)
 
 	def test_installed_script_location_and_missing_script(self):
@@ -375,7 +403,7 @@ class CLITests(unittest.TestCase):
 				self.assertEqual(main.main(), 0)
 				run.assert_called_once_with(
 					["bash", str(script), "grype"],
-					env={**os.environ, "VERA_WORKSPACE": os.getcwd()},
+					env={**os.environ, "VERA_WORKSPACE": str(Path.home() / ".vera")},
 				)
 				script.unlink()
 				with contextlib.redirect_stderr(io.StringIO()) as stderr:
@@ -404,16 +432,11 @@ class CLITests(unittest.TestCase):
 			docker.chmod(0o755)
 			args_file = root / "docker-args"
 			env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-			           DOCKER_ARGS=str(args_file))
+			           DOCKER_ARGS=str(args_file), VERA_WORKSPACE=str(root / "work"))
 			command = ["bash", str(script), "image", "bash"]
 			result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
-			self.assertNotEqual(result.returncode, 0)
-			self.assertIn("exploit directory not found", result.stderr)
-			self.assertFalse(args_file.exists())
-			(root / "exploit").mkdir()
-			result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
 			self.assertEqual(result.returncode, 0, result.stderr)
-			self.assertIn(f"{root}/exploit:/exploit:rw", args_file.read_text().splitlines())
+			self.assertIn(f"{root}/work/exploit:/exploit:rw", args_file.read_text().splitlines())
 
 	def test_parse_search_uses_workspace_database(self):
 		import main
